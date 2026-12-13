@@ -1,0 +1,67 @@
+:root{color-scheme:dark;font:16px 'Segoe UI',sans-serif;color:#f5f6fa;background:#0d1016;--accent:#ff5265;--line:#343c48}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 75% 4%,#30232c,transparent 58%);min-height:100vh}
+[hidden]{display:none!important}
+main{width:min(940px,94%);margin:auto;padding-bottom:24px}
+header,.pair,.columns{display:flex;align-items:center;gap:14px}
+header{height:74px;border-bottom:1px solid var(--line);justify-content:space-between;font-size:13px;letter-spacing:1px}
+a,small,summary{color:#67e1cb;text-decoration:none}
+a:hover,summary:hover{color:white}
+h1,h2,button,small{font-weight:750;letter-spacing:.025em}
+h1{font-size:clamp(34px,4vw,55px);margin:18px 0}
+h2{font-size:22px;margin:0 0 16px}
+article{background:#191f29;border:1px solid var(--line);padding:22px;display:flex;flex-direction:column}
+.columns{align-items:stretch;margin:20px 0}
+.columns>*,.pair>*{flex:1;min-width:0}
+label{display:block;color:#bbc4d0;font-size:14px;margin-bottom:12px}
+input,select,:where(main,article) button{display:block;width:100%;margin-top:5px;border:1px solid #414a59;background:#0f141d;padding:11px;color:white;font:inherit;font-size:16px}
+button,summary,select{cursor:pointer}
+:where(main,article) button{background:#303b4b;font-weight:650}
+:where(main,article) button:hover{background:#42516a}
+:where(main,article) button:disabled{opacity:.42;cursor:default}
+.primary{background:#de354d;border-color:#ef4c60}
+.primary:hover{background:#ed4458}
+article>button:last-child{margin-top:auto}
+fieldset{padding:0;border:0;margin:0;min-width:0}
+p,#stats{color:#bbc4d0;line-height:1.55;font-size:14px}
+#members,#stats{white-space:pre-line;line-height:2;margin-bottom:12px}
+#error{background:#7c2539;position:fixed;bottom:8px;left:50%;transform:translateX(-50%);padding:12px;color:white}
+#error:empty{display:none}
+.hero{background-size:cover;background-position:center;box-shadow:inset 320px 0 150px #0f141de8;margin-top:16px;padding:24px}
+.hero h1{margin:5px 0 0}
+#code{font:14px Consolas,monospace}
+#game,#hud,#view{position:fixed;inset:0;width:100%;height:100%}
+#hud{pointer-events:none;text-align:center;text-shadow:0 1px 5px #000;font-weight:700}
+#score,#banner,#pause,#cross,#ally{position:absolute;left:50%;transform:translateX(-50%)}
+#score,#vitals,#gear,#ping{font-family:Bahnschrift,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+#score{display:flex;align-items:center;top:10px;font-size:22px;background:#0a1019ab;clip-path:polygon(0 0,100% 0,93% 100%,7% 100%)}
+#clock{font-size:20px;min-width:76px;padding:7px 10px;background:#0c1323a6}
+#score b{min-width:62px;padding:4px 12px}
+#ours{color:#92ffe6}
+#theirs{color:#ff979d}
+#ping{position:absolute;right:18px;top:14px;font-size:14px;font-weight:500}
+#banner{top:15%;font-size:23px;letter-spacing:1px;color:#90f4dd}
+#feed{position:absolute;right:16px;top:10%;background:#0c1323a8;padding:5px 12px;font-size:14px}
+#banner:empty,#feed:empty{display:none}
+#cross{top:50%;transform:translate(-50%,-50%);width:5px;height:5px;background:#4fffd3;box-shadow:0 0 1px 1px #0009}
+#ally{color:#65ffe1;transform:translate(-50%,-100%);font-size:14px}
+#vitals,#gear{position:absolute;right:2vw;bottom:4vh}
+#vitals{display:flex;align-items:baseline;gap:20px;font-size:15px}
+#vitals b{font-size:32px}
+#health{color:#9affdf}
+#health.low{color:#ff8c83}
+#reserve{font-size:19px;color:#e3e7ed;margin-left:6px}
+#mag.loading{font-size:16px}
+#gear{bottom:calc(4vh + 60px);width:clamp(125px,11vw,190px)}
+#gear div{display:flex;align-items:center;justify-content:space-between;padding:5px 10px;opacity:.5;border-right:3px solid transparent}
+#gear .active{opacity:1;border-color:#94ffe1;background:linear-gradient(90deg,transparent,#0b171f8c)}
+#gear kbd{font:600 14px "Segoe UI"}
+#gear img{height:34px;width:78%;object-fit:contain;filter:brightness(0) invert(1) drop-shadow(0 1px 3px #0007)}
+#gear #knife img{height:30px;width:53%}
+dialog.es-round-collection button{cursor:pointer;border:none}
+dialog.es-round-collection .es-col-head h1{font-size:30px}
+#pause{top:50%;transform:translate(-50%,-50%);width:min(440px,92vw);max-height:96vh;overflow:auto;box-shadow:0 0 0 100vw #060b1470}
+#pause button{margin-top:8px}
+#status{margin:0;color:#7fead7}
+@media(max-width:680px){.columns{display:grid;grid-template-columns:1fr}header strong{display:none}}
+@media(max-height:820px){header{height:48px}.hero{padding:12px}.hero h1{font-size:30px}article{padding:16px}input,select,:where(main,article) button{padding:7px}label{margin-bottom:8px}}

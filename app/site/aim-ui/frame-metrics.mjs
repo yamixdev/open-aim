@@ -24,8 +24,11 @@ export function createFrameMetrics(capacity=32768) {
     long.sort((a,b)=>b-a);
     const count=Math.max(1,Math.ceil(long.length*.01));
     const slowMean=long.slice(0,count).reduce((a,b)=>a+b,0)/count;
+    const tail=Math.ceil(long.length*.001);
+    const tailMean=long.slice(0,tail).reduce((a,b)=>a+b,0)/tail;
     const retained=long.reduce((a,b)=>a+b,0);
     return {fps:recent*1000/total,frameMs:total/recent,
+      pointOnePercentLow:tailMean?1000/tailMean:null,
       onePercentLow:slowMean?1000/slowMean:null,p99Ms:long[Math.max(0,Math.ceil(long.length*.01)-1)]??null,
       worstMs:worst,frames:long.length,ready:at-start>=500&&total>=250,
       lowReady:at-start>=5000&&retained>=4500};

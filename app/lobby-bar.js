@@ -222,6 +222,13 @@
     if (bar.dataset.sig === signature) return;
     bar.dataset.sig = signature;
     bar.textContent = "";
+    const multiplayer = document.createElement("button");
+    multiplayer.className = "es-bar-btn es-multiplayer";
+    multiplayer.type = "button";
+    multiplayer.title = "Multiplayer";
+    multiplayer.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 6 0 0 1 14 0v2M16 4a4 4 0 0 1 0 8m2 2q4 1 4 7"/></svg><span>Multiplayer</span>';
+    multiplayer.onclick = () => location.assign("/multiplayer/index.html");
+    bar.appendChild(multiplayer);
 
     // match-lobby-v1: Sens tools and Backups sit in one named Tools menu. bar-icons-v1: Favorites and Updates are icons left of it.
     const tools = document.createElement("div");

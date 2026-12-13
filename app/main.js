@@ -11,6 +11,14 @@ const backups = require("./backups");
 const studio = require("./studio-store");
 const communityFeed = require("./community-feed");
 
+// A launcher may exit while Electron is still serving requests. Its log
+// pipes can then break asynchronously, even after console.log returned.
+for (const stream of [process.stdout, process.stderr]) {
+  stream?.on("error", err => {
+    if (err.code !== "EPIPE") throw err;
+  });
+}
+
 // Test copy: when run from source (every Start Test Game launcher), keep player data and backups in
 // test-data/ and use port 8137, separate from the real game.
 // upgrade-safety-v1 (14 Nov 2026): an installed build never does this. It must use the same data
@@ -157,6 +165,9 @@ const COLLECTION_JS = fs.readFileSync(path.join(__dirname, "collection.js"), "ut
 const TARGET_WORKSHOP_JS = fs.readFileSync(path.join(__dirname, "target-workshop.js"), "utf-8");
 // enemy-rank-v1: rank badge + arrows on the lobby drill cards (enemy-rank-cards.js).
 const ENEMY_RANK_CARDS_JS = fs.readFileSync(path.join(__dirname, "enemy-rank-cards.js"), "utf-8");
+const RANK_PROMO_JS = fs.readFileSync(path.join(__dirname, "rank-promo-ceremony.js"), "utf-8");
+const RANK_RATING_JS = fs.readFileSync(path.join(__dirname, "rank-rating-ui.js"), "utf-8");
+const BUDDY_COLLECTION_JS = fs.readFileSync(path.join(__dirname, "buddy-collection.js"), "utf-8");
 // aim-rush-bots-v1: BOTS < n > row under the rank badge on the Aim Rush Layout 1 / 2 cards (aim-rush-bots-ui.js).
 const AIM_RUSH_BOTS_JS = fs.readFileSync(path.join(__dirname, "aim-rush-bots-ui.js"), "utf-8");
 const PLAYER_TOOLS_JS = fs.readFileSync(path.join(__dirname, "player-tools.js"), "utf-8");
@@ -229,6 +240,9 @@ const UI_SCRIPTS = [
   ["COLLECTION", COLLECTION_JS],
   ["TARGET WORKSHOP", TARGET_WORKSHOP_JS],
   ["ENEMY RANK CARDS", ENEMY_RANK_CARDS_JS],
+  ["RANK PROMO", RANK_PROMO_JS],
+  ["RANK RATING", RANK_RATING_JS],
+  ["BUDDY COLLECTION", BUDDY_COLLECTION_JS],
   ["AIM RUSH BOTS", AIM_RUSH_BOTS_JS],
   ["MATCH LOBBY", MATCH_LOBBY_JS],
   ["PLAYLIST", PLAYLIST_JS],
@@ -537,6 +551,10 @@ const REMOVED_STYLES = new Set([
 
 // enemy-rank-v1: the enemy rank picked on each lobby drill card (enemy-rank.js), { shareCode: rank }.
 const enemyRank = require("./enemy-rank.js");
+const rankRating = require("./rank-rating.js");
+const RANK_STATE_FILE = path.join(app.getPath("userData"), "rank-rating.json");
+let rankState = rankRating.empty();
+try { rankState = rankRating.clean(JSON.parse(fs.readFileSync(RANK_STATE_FILE, "utf-8"))); } catch {}
 // creator-to-lobby-v1: lobby drills made from Creator drills get new agents, guns and crouching on every start.
 const drillShuffle = require("./drill-shuffle.js");
 const ENEMY_RANK_FILE = path.join(app.getPath("userData"), "enemy-ranks.json");
@@ -726,6 +744,16 @@ async function handle(req, res) {
   }
   const url = new URL(req.url, ORIGIN);
   const requested = decode(url.pathname);
+  if (requested === "/multiplayer/collection.js" || requested === "/multiplayer/frame-meter.js") {
+    const source = requested.endsWith("/collection.js") ? COLLECTION_JS : FRAME_METER_JS;
+    res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-cache" }).end(source);
+    return;
+  }
+  if (requested === "/jett-body/catalog.json") {
+    const catalog = require("./collection.js").filter(w => ["vandal", "phantom", "melee"].includes(w.id));
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" }).end(JSON.stringify(catalog));
+    return;
+  }
   if (razeRunPost) {
     if (req.headers["x-aim-local"] !== "1") { res.writeHead(400).end(); return; }
     const body = await readJsonBody(req, 512 * 1024);
@@ -951,6 +979,27 @@ async function handle(req, res) {
     sendJson(req, res, { picks: aimRushRoom.clean(aimRushPicks[code]), max: aimRushRoom.MAX });
     return;
   }
+  if (requested === "/api/local/rank-rating") {
+    const now = rankRating.view(rankState);
+    const awardArg = url.searchParams.get("award");
+    if (awardArg !== null) {
+      if (req.headers["x-aim-local"] !== "1") { res.writeHead(400).end(); return; }
+      let body;
+      try { body = JSON.parse(awardArg || "{}"); } catch { res.writeHead(400).end(); return; }
+      const run = body && body.run;
+      // A round that ended in a death can have a score of 0: it still counts, because it takes RR away.
+      if (!run || typeof run !== "object" || !Number.isFinite(Number(run.score)) || Number(run.score) < 0) { res.writeHead(400).end(); return; }
+      let out;
+      try { out = rankRating.award(rankState, run, Array.isArray(body.history) ? body.history : []); }
+      catch (err) { sendJson(req, res, { error: String(err && err.message || err) }); return; }
+      rankState = out.state;
+      try { fs.writeFileSync(RANK_STATE_FILE, JSON.stringify(rankState)); } catch (err) { console.log(`RANK RATING: ${err}`); }
+      sendJson(req, res, { ...out, tiers: rankRating.TIERS });
+      return;
+    }
+    sendJson(req, res, { view: now, tiers: rankRating.TIERS });
+    return;
+  }
   // workshop-3d-v1: start, bots and blocks of a workshop drill for its 3D card picture. Online drills are read
   // once and kept in <userData>/drill-3d/, so the cards cost no workshop reads after the first look.
   if (requested === "/api/local/drill-3d") {
@@ -1091,7 +1140,7 @@ async function handle(req, res) {
       res.writeHead(302, { Location: START_PATH }).end();
       return;
     }
-    console.log(`MISSING: ${urlPath}`);
+    if (process.stdout?.writable && !app.isPackaged) console.log(`MISSING: ${urlPath}`);
     res.writeHead(404, { "Content-Type": "text/html" }).end("<h1>404 Not Found</h1>");
     return;
   }
@@ -1150,6 +1199,10 @@ function createWindow(url) {
   win.webContents.on("dom-ready", () => {
     // The Studio is a page of its own with its own look; it gets only the loading screen (creator-loading-v1).
     const pagePath = new URL(win.webContents.getURL()).pathname;
+    if (pagePath === "/multiplayer/index.html") {
+      win.webContents.insertCSS(THEME_CSS).finally(show);
+      return;
+    }
     if (pagePath.startsWith(STUDIO_PATH)) {
       win.webContents.mainFrame.executeJavaScript(STARTUP_SCREEN_RUN).catch((err) => console.log(`STARTUP SCREEN: ${err}`)).finally(show);
       return;
@@ -1373,10 +1426,24 @@ ipcMain.handle("aim:workshop:avatar", async () => {
 // Pictures (covers, creator avatars) fetched from the workshop service and kept for a while;
 // a missing picture is remembered too, so a card without one costs one request.
 const workshopPictures = new Map();
+const WORKSHOP_PICTURE_DIR = () => path.join(app.getPath("userData"), "workshop-pictures");
 async function workshopPicture(code, kind, version) {
   const key = kind + ":" + code + ":" + version;
   const kept = workshopPictures.get(key);
   if (kept && Date.now() - kept.at < (kind === "avatar" ? 600000 : 86400000)) return kept.value;
+  // cover-cache-v1 (11 Dec 2026): a cover never changes for its version, so it is kept on disk. Every start used to
+  // download all ~270 covers again (~0.17 s each, 6 at a time = several seconds before the Workshop filled in).
+  const file = kind === "cover" && version ? path.join(WORKSHOP_PICTURE_DIR(), code + "-" + version + ".bin") : null;
+  if (file) {
+    try {
+      const buf = fs.readFileSync(file), at = buf.indexOf(10);
+      if (at > 0) {
+        const value = { type: buf.subarray(0, at).toString(), bytes: buf.subarray(at + 1) };
+        workshopPictures.set(key, { at: Date.now(), value });
+        return value;
+      }
+    } catch {}
+  }
   let value = null;
   try {
     const response = await fetch(WORKSHOP_API_BASE + "/v1/workshop/" + code + "/" + kind, { signal: AbortSignal.timeout(8000) });
@@ -1386,7 +1453,12 @@ async function workshopPicture(code, kind, version) {
       if (bytes.length > 0 && bytes.length <= 300000) value = { type, bytes };
     }
   } catch { return null; } // not reached: try again next time
-  if (workshopPictures.size > 300) workshopPictures.clear();
+  if (file && value) try {
+    fs.mkdirSync(WORKSHOP_PICTURE_DIR(), { recursive: true });
+    fs.writeFileSync(file, Buffer.concat([Buffer.from(value.type + "\n"), value.bytes]));
+  } catch {}
+  // cover-cache-v1: drop the oldest entry instead of all of them (the catalog alone has more than 300 pictures).
+  if (workshopPictures.size >= 1000) workshopPictures.delete(workshopPictures.keys().next().value);
   workshopPictures.set(key, { at: Date.now(), value });
   return value;
 }
@@ -1651,6 +1723,7 @@ app.whenReady().then(async () => {
     return;
   }
   mainWindow = createWindow(ORIGIN + START_PATH);
+  require("./mp-ipc.cjs")(mainWindow, ORIGIN, MODS, trainingSet.scenes);
   // In-app updater (from 1.3.0): checks GitHub releases in the installed app only.
   require("./release-updates").register(() => mainWindow);
   mainWindow.on("closed", () => app.quit());

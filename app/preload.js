@@ -3,6 +3,13 @@
 // instead, which only F11 toggles, so Esc can be used in-game without dropping
 // out of fullscreen.
 const { contextBridge, ipcRenderer, webFrame } = require("electron");
+if (location.pathname === "/multiplayer/index.html" && process.isMainFrame) {
+  contextBridge.exposeInMainWorld("multiplayer", {
+    info: () => ipcRenderer.invoke("mp:info"),
+    send: data => ipcRenderer.send("mp:command", data),
+    listen: fn => { ipcRenderer.on("mp:event", (_e, data) => fn(data)); },
+  });
+}
 
 // new-player-defaults-v1 (14 Nov 2026): a brand-new player (nothing saved yet for the game's address)
 // starts with Kuronami melee, Champions 2021 Vandal, Recon Phantom and every pre-aim aid off. Runs before

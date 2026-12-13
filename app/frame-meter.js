@@ -47,7 +47,9 @@
   text(node.firstElementChild.firstElementChild,data?.ready?Math.round(data.fps):'—');
   if(mode==='on')return;
   text(node.children[1],!active?'Waiting for gameplay':!data?.ready?'Measuring…':`${data.frameMs.toFixed(2)} ms · 1% low ${data.lowReady?Math.round(data.onePercentLow):'measuring…'}`);
-  text(node.children[2],data?.ready?`Worst ${data.worstMs.toFixed(2)} ms · last 5 s`:'');
+  const ping=window.__aimMatchPing;
+  text(node.children[2],data?.ready?`0.1% low ${data.lowReady?Math.round(data.pointOnePercentLow):'…'} · Worst ${data.worstMs.toFixed(2)} ms`+
+    (Number.isFinite(ping)?` · Ping ${ping} ms`:''):'');
  }
  window.__aimFrameMeter={enabled:()=>enabled,setEnabled,mode:()=>enabled?mode:'off',setMode};
  window.__aimRenderComplete=(at,running)=>{

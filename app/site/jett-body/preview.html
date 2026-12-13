@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jett · Open Aim</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 50% 38%,#415869,#122533 60%,#08121c);font:15px "Segoe UI",sans-serif;color:#f6fafc}
+canvas{display:block;width:100vw;height:100dvh;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+header,form{position:absolute;left:4vw}
+header{top:5vh;pointer-events:none}
+h1{font:italic 900 clamp(32px,5vw,68px)/1 Arial;margin:7px 0}
+small{font-weight:bold;letter-spacing:2px;color:#90e2e8}
+form{bottom:4vh;max-width:92vw;display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+label{display:grid;gap:5px;font-size:13px;color:#e3eeee}
+select{max-width: min(80vw,300px)}
+select,button{font:600 14px "Segoe UI",sans-serif;color:white;background:#122231;border:1px solid #536a7b;border-radius:4px;padding:8px 14px;height:40px;cursor:pointer}
+button:hover,select:hover{border-color:#90e2e8}
+button[aria-pressed=true]{color:#102536;background:#9fedef}
+#status{position:absolute;inset:50% 0 auto;text-align:center;pointer-events:none}
+@media(max-width:640px){header{top:2vh}form{bottom:1vh}button,select{padding:4px 8px;height:32px}}
+</style>
+<header><small>OPEN AIM　/　3P</small><h1>JETT</h1></header>
+<div id="status">Загрузка модели…</div>
+<canvas aria-label="Джетт. Перетащите для вращения, прокрутите для приближения."></canvas>
+<form onsubmit="return false">
+<label>Предмет<select id="equipment"></select></label>
+<label>Движение<select id="motion">
+<option value="idle">На месте</option><option value="walk">Ходьба</option><option value="run">Бег</option>
+<option value="side">Боковой шаг</option><option value="low">Присед</option><option value="creep">Ходьба сидя</option>
+<option value="jump">Прыжок</option><option value="equip">Доставание</option>
+<option value="action">Перезарядка</option><option value="fire">ЛКМ</option><option value="heavy">Сильный удар</option>
+</select></label>
+<label>Наклон<input id="pitch" type="range" min="-1.5" max="1.5" step=".01" value="0"></label>
+<button id="face" aria-pressed="false">Лицо</button><button id="pause">Пауза</button>
+</form>
+<script type="module" src="./preview.mjs"></script>
+</html>

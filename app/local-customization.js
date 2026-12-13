@@ -8,7 +8,7 @@
   const meridianLevel2 = /^holo-meridian-level-2(?:-v[123])?$/;
   const savedVandal = localStorage.getItem(SKIN);
   if (['kuronami-vandal-white', 'kuronami-vandal-purple'].includes(savedVandal)) localStorage.setItem(SKIN, 'kuronami-vandal-standard');
-  else if(savedVandal&&!meridian.test(savedVandal)&&!['default-vandal','black-market-vandal','holo-meridian','holo-meridian-level-2','champions-vandal','champions-vandal-mvp','vct-2025-vandal','rgx-vandal-yellow','rgx-vandal-blue','gaia-vandal-orange','gaia-vandal-white','gaia-vandal-blue','primordium-vandal','primordium-vandal-cobalt','kuronami-vandal-standard','kuronami-vandal-black-red','prime-vandal','prime-vandal-orange','prime-vandal-blue','prime-vandal-yellow','singularity-vandal','rogue-vandal','rogue-vandal-white','evori-vandal-pink','solarstride-vandal-blue','solarstride-vandal-purple','prelude-vandal'/* rogue-vandal-v1 rogue-vandal-white-v1 evori-vandal-v1 solarstride-vandal-v1 prelude-vandal-v1 */].includes(savedVandal))localStorage.setItem(SKIN,'default-vandal');
+  else if(savedVandal&&!isLegion(savedVandal)&&!meridian.test(savedVandal)&&!['default-vandal','black-market-vandal','holo-meridian','holo-meridian-level-2','champions-vandal','champions-vandal-mvp','vct-2025-vandal','rgx-vandal-yellow','rgx-vandal-blue','gaia-vandal-orange','gaia-vandal-white','gaia-vandal-blue','primordium-vandal','primordium-vandal-cobalt','kuronami-vandal-standard','kuronami-vandal-black-red','prime-vandal','prime-vandal-orange','prime-vandal-blue','prime-vandal-yellow','singularity-vandal','rogue-vandal','rogue-vandal-white','evori-vandal-pink','solarstride-vandal-blue','solarstride-vandal-purple','prelude-vandal'/* rogue-vandal-v1 rogue-vandal-white-v1 evori-vandal-v1 solarstride-vandal-v1 prelude-vandal-v1 */].includes(savedVandal))localStorage.setItem(SKIN,'default-vandal');
   const savedMelee = localStorage.getItem('es-melee-skin');
   if (['silkleaf-fan', 'orange-butterfly'].includes(savedMelee)) localStorage.setItem('es-melee-skin', 'default');
   window.__aimMeleeSkin = localStorage.getItem('es-melee-skin') || 'default';
@@ -127,6 +127,19 @@
   const rifleActionManifests=new Set(['default-vandal','holo-meridian','rgx-vandal-yellow','gaia-vandal-orange','prelude-vandal','vct-2025-vandal','solarstride-vandal','singularity-vandal']);
   const rifleBuffers=new Map(),rifleLoads=new Map(),rifleVoices=new Map();/* rifle-action-audio-v1 */
   window.__aimPrepareSkinAudio=()=>prepareSelectedAudio();
+  function isLegion(id){return /^legion-vandal(?:-v[123])?$/.test(id);}
+  const legionSounds=new Map();
+  let legionTake=0;
+  const legionReady=lazyAudio(async()=>{
+    const names=['finisher',...[1,2,3,4,5].flatMap(i=>['fire'+i,'kill'+i])];
+    await Promise.all(names.map(async name=>{
+      try{
+        const r=await fetch('/media/legion-vandal/'+name+'.wav');
+        if(!r.ok)throw Error('Missing '+name);
+        legionSounds.set(name,await context().decodeAudioData(await r.arrayBuffer()));
+      }catch(e){console.warn('Legion audio',name,e);}
+    }));
+  });
   function prepareSelectedAudio(){
     const jobs=[tourReady,buckyAltReady,defaultKillsReady,rifleReady('default-vandal')];
     const vandal=window.__aimVandalSkin,phantom=window.__aimPhantomSkin,sheriff=window.__aimSheriffSkin,operator=window.__aimOperatorSkin;
@@ -138,6 +151,7 @@
     if(vandal==='singularity-vandal')jobs.push(singularityVandalReady);
     if(vandal==='evori-vandal-pink')jobs.push(evoriVandalReady);
     if(vandal?.startsWith('solarstride-vandal-'))jobs.push(solarstrideReady);
+    if(isLegion(vandal))jobs.push(legionReady);
     if(vandal==='prelude-vandal')jobs.push(preludeReady,preludeKillsReady);
     if(vandal==='rogue-vandal'||vandal==='rogue-vandal-white')jobs.push(rogueVandalReady);
     if(vandal?.startsWith('primordium-vandal'))jobs.push(primordiumFireReady,primordiumKillsReady);
@@ -214,12 +228,12 @@
     if(meridianLevel2.test(s))return 'holo-meridian';
     if(/^champions-vandal(?:-mvp)?$/.test(s))return null;
     for(const [prefix,folder] of [['rgx-vandal-','rgx-vandal-yellow'],['gaia-vandal-','gaia-vandal-orange'],['primordium-vandal','primordium-vandal'],['kuronami-vandal-','kuronami-vandal-white'],['prime-vandal','prime-vandal'],['rogue-vandal','rogue-vandal'],['evori-vandal','evori-vandal'],['solarstride-vandal-','solarstride-vandal']])if(s.startsWith(prefix))return folder;
-    return ['vct-2025-vandal','singularity-vandal','prelude-vandal'].includes(s)?s:'default-vandal';
+    return ['vct-2025-vandal','singularity-vandal','prelude-vandal'].includes(s)?s:isLegion(s)?'legion-vandal':'default-vandal';
   }
   function rifleReady(folder){if(!folder)return Promise.resolve();if(rifleActionManifests.has(folder)){
     const custom=window.__aimVandalAudio;
     return custom?.load(folder)??Promise.resolve();
-  }let p=rifleLoads.get(folder);if(!p){p=Promise.all((folder==='ayakashi-phantom'?['equip','reload','inspect']:['equip','reload']).map(async name=>{try{const r=await fetch('/media/'+folder+'/'+name+'.wav');if(!r.ok)throw Error('Missing '+folder+' '+name);rifleBuffers.set(folder+'/'+name,await context().decodeAudioData(await r.arrayBuffer()));}catch(e){console.warn('Rifle action audio:',e);}}));rifleLoads.set(folder,p);}return p;}
+  }let p=rifleLoads.get(folder);if(!p){p=Promise.all(((folder==='ayakashi-phantom'||folder==='legion-vandal')?['equip','reload','inspect']:['equip','reload']).map(async name=>{try{const r=await fetch('/media/'+folder+'/'+name+'.wav');if(!r.ok)throw Error('Missing '+folder+' '+name);rifleBuffers.set(folder+'/'+name,await context().decodeAudioData(await r.arrayBuffer()));}catch(e){console.warn('Rifle action audio:',e);}}));rifleLoads.set(folder,p);}return p;}
   function stopRifleAction(name){const v=rifleVoices.get(name);if(!v)return;rifleVoices.delete(name);
     if(v.folder==='holo-meridian'){
       const now=v.source.context.currentTime;
@@ -255,6 +269,17 @@
     }
     if(reloading){const start=seconds-reloadSince;rifleReloadLast=reloadSince;
       if(folder!=='primordium-vandal'&&(rifleReloadStart==null||Math.abs(start-rifleReloadStart)>.02)){stopRifleAction('equip');if(playRifleAction(folder,'reload',audio,reloadSince))rifleReloadStart=start;}}
+    if(folder==='legion-vandal'){
+      const event=events?.at(-1);
+      if(reloading||!event?.inspect||event.at<(equipAt??-Infinity)){
+        stopRifleAction('inspect');
+        rifleInspect=null;
+      }else if(event.at<=seconds&&event.at!==rifleInspect){
+        stopRifleAction('equip');
+        if(playRifleAction(folder,'inspect',audio,seconds-event.at))rifleInspect=event.at;
+      }
+    }
+
     if(folder==='ayakashi-phantom'){
       if(reloading)stopRifleAction('inspect');
       else{
@@ -302,6 +327,11 @@
     updateChampions:(...args)=>championsActions.then(m=>m.update(...args)),stopChampions:()=>championsActions.then(m=>m.stopAll()),
     guardianInfo:()=>({loaded:[...guardianBuffers.keys()],voices:guardianVoices.size,actions:[...guardianActions.keys()]}),
     playSkinFire: (ctx, destination, weapon='vandal') => {
+      if(weapon==='vandal'&&isLegion(window.__aimVandalSkin)){
+        stopRifleAction('inspect');
+        const take='fire'+(legionTake++%5+1);
+        return play('legion-'+take,ctx,destination,false,legionSounds.get(take),.73);
+      }
       if(weapon==='sheriff'&&window.__aimSheriffSkin?.startsWith('kuronami-sheriff-')){stopSheriffActions();return play('kuronami-sheriff-fire',ctx,destination,false,kuronamiSheriffFire[kuronamiSheriffIndex++%5],.8);}
       if(weapon==='ghost'&&window.__aimGhostSkin==='phaseguard-ghost')return play('phaseguard-fire',ctx,destination,false,phaseguardFire[phaseguardFireIndex++%5],.8);
       if(weapon==='vandal'&&window.__aimVandalSkin?.startsWith('prime-vandal'))return play('prime-fire',ctx,destination,false,primeFire[primeFireIndex++%5],0.75);
@@ -317,9 +347,16 @@
       if(weapon==='vandal'&&/^champions-vandal(?:-mvp)?$/.test(window.__aimVandalSkin||''))championsActions.then(m=>m.stopInspect());
       if(weapon==='vandal'&&meridianLevel2.test(window.__aimVandalSkin))return window.__aimVandalAudio?.fire(ctx,destination)??false;
       if(weapon==='bucky-alt')return play('bucky-alt-fire',ctx,destination,false,buckyAltBuffers[buckyAltIndex++%3],.5);if(weapon==='vandal'&&window.__aimVandalSkin?.startsWith('kuronami-vandal-'))return play('kuronami-fire',ctx,destination,false,kuronamiFireBuffers[kuronamiFireIndex++%5],0.8);return weapon==='vandal'&&window.__aimVandalSkin?.startsWith('primordium-vandal') ? play('primordium-fire',ctx,destination,false,primordiumFireBuffer,.65) : weapon==='sheriff'&&window.__aimSheriffSkin==='arcane-sheriff' ? (window.__aimArcaneAudio?.playFire(ctx,destination)??false) : weapon==='tourdeforce' ? play('tour-de-force-fire',ctx,destination,false,tourFireBuffers[tourFireIndex++%5],.85) : weapon==='vandal'&&window.__aimVandalSkin?.startsWith('gaia-vandal-') ? play('gaia-fire',ctx,destination,false,gaiaFireBuffer,0.55) : weapon==='vandal'&&window.__aimVandalSkin?.startsWith('rgx-vandal-') ? play('rgx-fire',ctx,destination,false,rgxBuffers.get('fire'),RGX_VOLUME) : weapon==='vandal'&&(window.__aimVandalSkin==='champions-vandal'||window.__aimVandalSkin==='champions-vandal-mvp') ? play('champions-fire',ctx,destination,false,championsBuffers.get('fire'),0.75) : weapon==='phantom'&&window.__aimPhantomSkin==='blastx-phantom' ? play('blastx-fire',ctx,destination,false,blastBuffers.get('fire'),1) : weapon==='phantom'&&window.__aimPhantomSkin==='helix-phantom-purple' ? play('helix-fire',ctx,destination,false,helixFireBuffer,1) : weapon==='phantom'&&window.__aimPhantomSkin?.startsWith('ayakashi-phantom') ? play('ayakashi-fire',ctx,destination,false,ayakashiFire[ayakashiIndex++%5],1) : weapon==='phantom'&&window.__aimPhantomSkin?.startsWith('mystbloom-phantom') ? play('mystbloom-fire',ctx,destination,false,mystbloomFire[mystbloomIndex++%5],1) : weapon==='sheriff'&&window.__aimSheriffSkin==='singularity-sheriff' ? play('singularity-fire',ctx,destination,false,singularityBuffers.get('fire'),1) : weapon==='operator'&&window.__aimOperatorSkin==='rogue-operator' ? play('rogue-fire',ctx,destination,false,rogueBuffers.get('fire'),1.15) : weapon==='guardian'&&window.__aimGuardianSkin==='prime-guardian' ? playGuardian('fire',ctx,destination) : false;},
+    playLegionFinisher: audio => {
+      const prefs=audio?.settings?.current;
+      if(prefs?.enabled===false||prefs?.killSound===false||prefs?.volume<=0)return;
+      const out=audio?.ensure();
+      if(out)play('legion-finisher',out.context,out.master,false,legionSounds.get('finisher'),.65);
+    },
     playAyakashiFinisher: audio => { ayakashiFinisherReady.then(() => { const out = audio?.ensure(); if (out) play('ayakashi-finisher', out.context, out.master, false, ayakashiFinisher, 0.65); }); return true; },
     playSkinKill: (ctx,destination,count,weapon) => {
       const slot='kill'+((Math.max(1,Math.floor(count))-1)%5+1);
+      if(weapon==='vandal'&&isLegion(window.__aimVandalSkin))return play('legion-'+slot,ctx,destination,true,legionSounds.get(slot),.65);
       if(weapon==='phantom'&&window.__aimPhantomSkin==='oni-phantom')return play('oni-'+slot,ctx,destination,true,oniKills.get(slot),.65);
       if(weapon==='sheriff'&&window.__aimSheriffSkin?.startsWith('kuronami-sheriff-'))return play('kuronami-'+slot,ctx,destination,true,kuronamiKillBuffers.get(slot),.65);
       if(weapon==='vandal'&&(window.__aimVandalSkin==='rogue-vandal'||window.__aimVandalSkin==='rogue-vandal-white'))return play('rogue-'+slot,ctx,destination,true,rogueBuffers.get(slot),0.52);
@@ -441,7 +478,7 @@
       for(const a of native.attributes) if(a.name.startsWith('data-v-'))row.setAttribute(a.name,'');
       row.innerHTML='<span class="hall-field-text"><b>Vandal skin</b><small>Applied the next time you enter a scene.</small></span><div class="es-skin-select" role="radiogroup" aria-label="Weapon skin"></div>';
       let selected=localStorage.getItem(SKIN)||'default-vandal';
-      for(const [id,label] of [['default-vandal','Default'],['black-market-vandal','Black Market'],...['','-v1','-v2','-v3'].flatMap((suffix,i)=>[1,2].map(level=>['holo-meridian'+(level===2?'-level-2':'')+suffix,'Holo Meridian Level '+level+(i?' v'+i:'')])),['champions-vandal','Champions 2021 (Normal)'],['champions-vandal-mvp','Champions 2021 (MVP)'],['vct-2025-vandal','VCT 2025'],['rgx-vandal-yellow','RGX Yellow'],['rgx-vandal-blue','RGX Blue'],['gaia-vandal-orange','Gaia Orange'],['gaia-vandal-white','Gaia White'],['gaia-vandal-blue','Gaia Blue'],['primordium-vandal','Primordium'],['primordium-vandal-cobalt','Primordium Cobalt'],['kuronami-vandal-standard','Kuronami Standard'],['kuronami-vandal-black-red','Kuronami Black'],['prime-vandal','Prime'],['prime-vandal-orange','Prime Orange'],['prime-vandal-blue','Prime Blue'],['prime-vandal-yellow','Prime Yellow'],['singularity-vandal','Singularity'],['rogue-vandal-white','Rogue White'],['rogue-vandal','Rogue Standard'],['evori-vandal-pink','Evori Pink'],['solarstride-vandal-blue','Solarstride Blue'],['solarstride-vandal-purple','Solarstride Purple'],['prelude-vandal','Prelude to Chaos']]) {
+      for(const [id,label] of [['default-vandal','Default'],['black-market-vandal','Black Market'],...['','-v1','-v2','-v3'].flatMap((suffix,i)=>[1,2].map(level=>['holo-meridian'+(level===2?'-level-2':'')+suffix,'Holo Meridian Level '+level+(i?' v'+i:'')])),['champions-vandal','Champions 2021 (Normal)'],['champions-vandal-mvp','Champions 2021 (MVP)'],['vct-2025-vandal','VCT 2025'],['rgx-vandal-yellow','RGX Yellow'],['rgx-vandal-blue','RGX Blue'],['gaia-vandal-orange','Gaia Orange'],['gaia-vandal-white','Gaia White'],['gaia-vandal-blue','Gaia Blue'],['primordium-vandal','Primordium'],['primordium-vandal-cobalt','Primordium Cobalt'],['kuronami-vandal-standard','Kuronami Standard'],['kuronami-vandal-black-red','Kuronami Black'],['prime-vandal','Prime'],['prime-vandal-orange','Prime Orange'],['prime-vandal-blue','Prime Blue'],['prime-vandal-yellow','Prime Yellow'],['singularity-vandal','Singularity'],['rogue-vandal-white','Rogue White'],['rogue-vandal','Rogue Standard'],['evori-vandal-pink','Evori Pink'],['solarstride-vandal-blue','Solarstride Blue'],['solarstride-vandal-purple','Solarstride Purple'],["legion-vandal","Legion Standard"],["legion-vandal-v1","Legion Silver"],["legion-vandal-v2","Legion Bronze"],["legion-vandal-v3","Legion Obsidian"],['prelude-vandal','Prelude to Chaos']]) {
         const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('role','radio');
         const update=()=>{for(const item of row.querySelectorAll('button')){const on=item===b;item.classList.toggle('is-active',on);item.setAttribute('aria-checked',String(on));}};
         b.classList.toggle('is-active',selected===id);b.setAttribute('aria-checked',String(selected===id));
