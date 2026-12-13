@@ -1,3 +1,4 @@
+const t=window.__aimLang.t;
 const $=id=>document.getElementById(id);
 const api=window.multiplayer,collection=window.__aimRoundCollection;
 let host=false,connected=false,serial=0,match,latest,generation=0,room,starting=false;
@@ -13,7 +14,7 @@ function profile(){
 }
 function waiting(on){
   $('join').disabled=$('host').disabled=on;
-  $('join').textContent=on&&!host?'Подключение…':'Подключиться';
+  $('join').textContent=on&&!host?t('Connecting…'):t('Join');
 }
 function connect(isHost){
   host=isHost;
@@ -51,12 +52,12 @@ async function start(data){
   serial=data.serial;
   starting=true;
   $('game').hidden=false;$('menu').hidden=true;
-  $('banner').textContent='Загрузка · '+$('mapTitle').textContent;
+  $('banner').textContent=t('Loading')+' · '+$('mapTitle').textContent;
   for(const id of ['clock','feed','ally','status','ping'])$(id).textContent='';
   $('stop').hidden=!host;
   $('resume').hidden=false;
-  $('resume').textContent='Готов · В игру';
-  $('heading').textContent='Экипировка';
+  $('resume').textContent=t('Ready · Play');
+  $('heading').textContent=t('Equipment');
   $('weapon').value=data.players[host?0:1].weapon;
   try{
     const {createGame}=await import('./game.mjs');
@@ -79,10 +80,10 @@ async function start(data){
     match.sync(room);
     if(latest)match.receive(latest);
     match.pause();
-  }catch(e){console.error(e);if(token===generation)leave('Ошибка загрузки матча · '+e.message);}
+  }catch(e){console.error(e);if(token===generation)leave(t('Failed to load match')+' · '+e.message);}
 }
 function update(data){
-  if(data.type==='error')return leave(data.reason);
+  if(data.type==='error')return leave(t(data.reason));
   if(data.type==='state'){
     if(data.serial===serial&&room?.playing){latest=data.state;match?.receive(latest);}
     return;
@@ -105,8 +106,8 @@ function update(data){
   }
   if(host)$('code').value=data.code;
   $('members').textContent=data.players.map((p,i)=>p?
-    (i?'02':'01')+'   '+p.name+'   ·   Jett   /   '+p.weapon+(i?'   ·   '+data.ping+' ms':'   ·   Хост'):'02   Свободно').join('\n');
-  $('waiting').textContent=!host?'Матч запускает хост':data.players[1]?'Оба игрока в комнате':'Ждём второго игрока…';
+    (i?'02':'01')+'   '+p.name+'   ·   Jett   /   '+p.weapon+(i?'   ·   '+data.ping+' ms':'   ·   '+t('Host')):'02   '+t('Open slot')).join('\n');
+  $('waiting').textContent=!host?t('The host starts the match'):data.players[1]?t('Both players are in the room'):t('Waiting for a second player…');
   $('start').disabled=!data.players[1];
   if(!data.playing){
     if(match||starting)finish();
@@ -118,7 +119,7 @@ let info;
 try{
   info=await api.info();
   for(const {name,address} of info.addresses)$('address').add(new Option(name+' · '+address,address));
-  $('address').add(new Option('На этом ПК · 127.0.0.1','127.0.0.1'));
+  $('address').add(new Option(t('This PC')+' · 127.0.0.1','127.0.0.1'));
   for(const rank of info.ranks)$('rank').add(new Option(rank[0].toUpperCase()+rank.slice(1),rank));
   for(let i=1;i<=5;i++)$('bots').add(new Option(i,i));
   $('bots').value=3;$('rank').value='gold';
@@ -127,15 +128,15 @@ try{
   $('join').onclick=()=>connect(false);
   $('invite').oninput=()=>{
     const v=$('invite').value.trim();
-    if(!/^OA1-[\w-]{27}$/.test(v)){$('destination').textContent='Вставьте код комнаты целиком';return;}
+    if(!/^OA1-[\w-]{27}$/.test(v)){$('destination').textContent=t('Paste the full room code');return;}
     const bytes=atob(v.slice(4).replaceAll('-','+').replaceAll('_','/'));
-    $('destination').textContent='Хост · '+Array.from(bytes.slice(0,4),c=>c.charCodeAt(0)).join('.')+' · UDP 27841';
+    $('destination').textContent=t('Host')+' · '+Array.from(bytes.slice(0,4),c=>c.charCodeAt(0)).join('.')+' · UDP 27841';
   };
   $('copy').onclick=async()=>{
     $('code').select();
-    try{await navigator.clipboard.writeText($('code').value);$('copy').textContent='Скопировано';}
-    catch{$('copy').textContent='Нажмите Ctrl+C';}
-    setTimeout(()=>$('copy').textContent='Скопировать код',1800);
+    try{await navigator.clipboard.writeText($('code').value);$('copy').textContent=t('Copied');}
+    catch{$('copy').textContent=t('Press Ctrl+C');}
+    setTimeout(()=>$('copy').textContent=t('Copy code'),1800);
   };
   $('leave').onclick=$('quit').onclick=()=>leave();
   $('start').onclick=()=>send('start');
@@ -145,4 +146,4 @@ try{
   $('rules').onchange=()=>{const cfg=config();$('limit').value=cfg.limit;display(cfg);send('config',{cfg});};
   api.listen(update);
   window.addEventListener('pagehide',()=>send('leave'));
-}catch(e){console.error(e);error('Не удалось открыть Multiplayer · '+e.message);}
+}catch(e){console.error(e);error(t('Could not open Multiplayer')+' · '+e.message);}

@@ -1,5 +1,6 @@
 import {a as load,c as create,d as equip,l as velocity} from '/next/js/DXHU7cEs.js';
 
+const t=window.__aimLang.t;
 // The stock loader resolves variants from the current page. Serialize loads so a
 // second selection cannot change a first load's textures halfway through.
 export function hands(renderer,status){
@@ -45,7 +46,7 @@ export function hands(renderer,status){
     window[knife?'__aimMeleeSkin':slot==='vandal'?'__aimVandalSkin':'__aimPhantomSkin']=id;
     const [pack,clip]=await Promise.all([load(stem,{jett:true,knife}),equip(stem)]);
     if(closed)return;
-    if(!pack)throw Error('Не загружена модель '+id);
+    if(!pack)throw Error(t('Model not loaded')+' '+id);
     const model=create(pack);
     if(clip)model.setEquip(clip);
     model.setGun('vandal');
@@ -63,7 +64,7 @@ export function hands(renderer,status){
   function select(p){
     cancelPreview();
     const revision=++version;
-    status.textContent='Подготовка моделей…';
+    status.textContent=t('Preparing models…');
     const task=queue.then(async()=>{
       if(closed||revision!==version)return;
       const gun=await get(p.weapon,p.skin);

@@ -226,8 +226,9 @@
       if (!ok) throw new Error("Round changed during skin selection");
       if (dialog === pauseDialog) {
         render();
+        const message = "Skin equipped · Resume to play";
         page.querySelector(".es-col-head p").textContent =
-          w.skins.find(s => s.id === id).name + " equipped · Resume to play";
+          w.skins.find(s => s.id === id).name + " · " + (window.__aimLang?.t(message) ?? message);
       }
     } catch (error) {
       equip(w, previous);

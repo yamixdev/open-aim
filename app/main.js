@@ -210,10 +210,11 @@ function langScript(code) {
   }
   return langScripts.get(code);
 }
-const LANG_HEAD = `<script>(() => { let c = "en"; try { c = localStorage.getItem("aim-ui-lang") || "en"; } catch {}
+const LANG_LOADER = `(() => { let c = "en"; try { c = localStorage.getItem("aim-ui-lang") || "en"; } catch {}
 if (c !== "en" && ${JSON.stringify(LANG_CODES)}.includes(c)) document.documentElement.lang = c === "zh" ? "zh-CN" : c;
 if (c !== "en" && ${JSON.stringify(LANG_CODES)}.includes(c)) document.write('<script src="${LANG_PACK}' + c + '.js"><\\/script>');
-else window.__aimLang = { ready: true, code: "en", t: s => s, protect() {} }; })();</script>`;
+else window.__aimLang = { ready: true, code: "en", t: s => s, protect() {} }; })();`;
+const LANG_HEAD = `<script>${LANG_LOADER}</script>`;
 // One executeJavaScript call avoids Electron registering a did-stop-loading
 // listener for each UI script while the page is still loading.
 const UI_SCRIPTS = [
@@ -1114,11 +1115,12 @@ async function handle(req, res) {
   }
   if (requested.startsWith(LANG_PACK)) {
     const code = requested.slice(LANG_PACK.length).replace(/\.js$/, "");
-    if (!LANG_CODES.includes(code) || code === "en") {
+    if (code !== "loader" && (!LANG_CODES.includes(code) || code === "en")) {
       res.writeHead(404).end();
       return;
     }
-    const body = langScript(code);
+    // Standalone pages with a strict CSP load the same bootstrap as an external script.
+    const body = code === "loader" ? Buffer.from(LANG_LOADER) : langScript(code);
     res.writeHead(200, { "Content-Type": "text/javascript", "Content-Length": body.length, "Cache-Control": "no-cache" });
     res.end(req.method === "HEAD" ? undefined : body);
     return;

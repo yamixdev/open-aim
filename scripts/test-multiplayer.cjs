@@ -2,11 +2,23 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {randomBytes}=require('node:crypto');
+const {readFileSync}=require('node:fs');
+const {join}=require('node:path');
 const {Match,options,profile,ranks}=require('../app/mp-match.cjs');
 const {room,channel,invite,decode}=require('../app/mp-room.cjs');
 const ph=require('../app/site/multiplayer/physics.mjs');
-const {scenes}=require('../app/training-set.json');
-const maps=Object.fromEntries(Object.entries(ph.codes).map(([m,c])=>[m,ph.arena(JSON.parse(scenes[c].doc))]));
+// A clean checkout has the scenario sources, but no generated training-set.json.
+const scenes=[
+  require('../scenarios/aim-rush-boxyard.json'),
+  require('../scenarios/aim-rush-layout-1.json'),
+  require('../scenarios/aim-rush-layout-2.json')
+];
+const maps=Object.fromEntries(Object.entries(ph.codes).map(([id,code])=>{
+  const source=scenes.find(({item})=>item.shareCode===code);
+  assert.ok(source,`Missing scenario for ${id} (${code})`);
+  const {doc}=source.scene;
+  return [id,ph.arena(typeof doc==='string'?JSON.parse(doc):doc)];
+}));
 const empty={bounds:[-20,20,-20,20],boxes:[],home:[{x:0,y:0,z:5},{x:1,y:0,z:5}],away:[{x:0,y:0,z:-5}]};
 
 function match(cfg={},map=empty){
@@ -19,6 +31,22 @@ function advance(g,n){for(let i=0;i<n;i++)g.step();}
 function input(g,k,id=0,yaw=0){
   g.input(id,{seq:g.tick,k,round:g.number,seen:g.tick,pitch:0,yaw});
 }
+test('multiplayer uses English source labels and has Russian translations',()=>{
+  const ru=require('../app/i18n/ru.json');
+  const read=file=>readFileSync(join(__dirname,'../app/site/multiplayer',file),'utf8');
+  const html=read('index.html');
+  assert.match(html,/<html lang="en">/);
+  assert.match(html,/src="\/_aim_lang\/loader\.js"/);
+  for(const file of ['index.html','room.mjs','game.mjs','hands.mjs']){
+    const source=read(file);
+    assert.doesNotMatch(source,/\p{Script=Cyrillic}/u,file);
+    for(const [,label] of source.matchAll(/\bt\('([^']+)'\)/g)){
+      assert.ok(ru[label],`${file}: missing translation for ${label}`);
+    }
+  }
+  for(const rank of Object.keys(ranks))assert.ok(ru[rank[0].toUpperCase()+rank.slice(1)],rank);
+  assert.throws(()=>decode('invalid'),err=>err.message==='Invalid room code'&&!!ru[err.message]);
+});
 test('room settings and loadout allow only supported choices',()=>{
   assert.equal(options().limit,10);
   assert.equal(options({limit:51}).limit,10);

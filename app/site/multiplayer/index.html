@@ -1,78 +1,80 @@
 <!doctype html>
-<html lang="ru"><head>
+<html lang="en"><head>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'">
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8">
+<script src="/_aim_lang/loader.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Multiplayer · Open Aim</title><link rel="stylesheet" href="room.css">
 </head><body>
 <main id="menu">
-<header><a href="/aim">‹ &nbsp; ГЛАВНОЕ МЕНЮ</a><strong>OPEN AIM &nbsp; / &nbsp; MULTIPLAYER</strong><small>128 HZ</small></header>
+<header><a href="/aim">‹ &nbsp; MAIN MENU</a><strong>OPEN AIM &nbsp; / &nbsp; MULTIPLAYER</strong><small>128 HZ</small></header>
 <section id="connect">
-<h1>Игра с другом</h1>
-<label>Ваш ник<input id="name" maxlength="16" placeholder="Jett"></label>
+<h1>Play with a friend</h1>
+<label>Your nickname<input id="name" maxlength="16" placeholder="Jett"></label>
 <div class="columns">
 <article>
-<h2>Создать комнату</h2>
-<label>Сеть хоста<select id="address"></select></label>
-<label>Внешний IPv4 для проброса порта<input id="external" placeholder="Для Tailscale и LAN оставьте пустым"></label>
-<button class="primary" id="host">Создать</button>
+<h2>Create a room</h2>
+<label>Host network<select id="address" data-aim-no-translate></select></label>
+<label>Public IPv4 for port forwarding<input id="external" placeholder="Leave blank for Tailscale or LAN"></label>
+<button class="primary" id="host">Create</button>
 </article>
 <article>
-<h2>Войти по коду</h2>
-<label>Приглашение<input id="invite" maxlength="40" spellcheck="false" placeholder="OA1-…"></label>
-<p id="destination">Код содержит адрес хоста и ключ. Принимайте приглашения только от знакомых.</p>
-<button id="join">Подключиться</button>
+<h2>Join with a code</h2>
+<label>Invitation<input id="invite" maxlength="40" spellcheck="false" placeholder="OA1-…"></label>
+<p id="destination">The code contains the host address and a secret key. Only accept codes from people you trust.</p>
+<button id="join">Join</button>
 </article>
 </div>
-<details open><summary>Как играть через интернет</summary>
-<p><b>Tailscale</b> · Оба войдите в одну сеть Tailscale. Хост выбирает Tailscale выше, создаёт комнату и отправляет код другу лично. Друг вставляет код справа. Для игры в одной локальной сети вместо Tailscale выберите Wi-Fi или Ethernet.</p>
-<p><b>Через порт</b> · Если у хоста есть публичный IPv4, перенаправьте UDP 27841 на выбранный локальный адрес ПК, разрешите входящий UDP 27841 для игры и впишите внешний IPv4 выше. За CGNAT используйте Tailscale. После игры удалите проброс. Игра не меняет настройки сети.</p>
+<details open><summary>How to play online</summary>
+<p><b>Tailscale</b> · Use the same tailnet or share the host PC with your friend in Tailscale. Select Tailscale above, create a room and send the code privately. Your friend enters it on the right. On the same LAN, select Wi-Fi or Ethernet instead.</p>
+<p><b>Port forwarding</b> · If the host has a public IPv4 address, forward UDP 27841 to the selected local address, allow inbound UDP 27841 for the game and enter the public IPv4 above. Use Tailscale behind CGNAT. Remove the forwarding rule after playing. The game never changes network settings.</p>
 </details>
 </section>
 <section id="room" hidden>
-<div class="hero"><small>JETT &nbsp; / &nbsp; 2 ИГРОКА</small><h1 id="mapTitle"></h1></div>
+<div class="hero"><small>JETT &nbsp; / &nbsp; <span>2 PLAYERS</span></small><h1 id="mapTitle" data-aim-no-translate></h1></div>
 <div class="columns">
 <article>
-<h2>Условия матча</h2>
+<h2>Match settings</h2>
 <fieldset id="rules">
-<label>Карта<select id="map"><option value="boxyard">Boxyard</option><option value="aimrush1">Aim Rush · Layout 1</option><option value="aimrush2">Aim Rush · Layout 2</option></select></label>
-<label>Режим<select id="mode"><option value="duel">Дуэль · 1 на 1</option><option value="bots">Вместе против ботов</option></select></label>
-<div class="pair" id="ai" hidden><label>Боты<select id="bots"></select></label><label>Ранг<select id="rank"></select></label></div>
-<label>До скольких побед<input type="number" id="limit" min="1" max="50" value="10"></label>
+<label>Map<select id="map"><option value="boxyard">Boxyard</option><option value="aimrush1">Aim Rush · Layout 1</option><option value="aimrush2">Aim Rush · Layout 2</option></select></label>
+<label>Mode<select id="mode"><option value="duel">Duel · 1v1</option><option value="bots">Co-op vs bots</option></select></label>
+<div class="pair" id="ai" hidden><label>Bots<select id="bots"></select></label><label>Rank<select id="rank"></select></label></div>
+<label>Rounds to win<input type="number" id="limit" min="1" max="50" value="10"></label>
 </fieldset>
-<p>5 с на подготовку · 1 мин 30 с на раунд<br>По времени выигрывает команда с большей суммой HP. При равенстве ничья.</p>
+<p>5 s warmup · 1 min 30 s per round<br>When time runs out, the team with more total HP wins. Equal HP means a draw.</p>
 </article>
 <article>
-<h2>Игроки</h2>
-<div id="members"></div>
-<label>Ваш выбор<select id="weapon"><option value="vandal">Vandal</option><option value="phantom">Phantom</option></select></label>
-<div id="share"><label>Только для друга<input readonly id="code"></label><button id="copy">Скопировать код</button></div>
+<h2>Players</h2>
+<div id="members" data-aim-no-translate></div>
+<label>Your weapon<select id="weapon"><option value="vandal">Vandal</option><option value="phantom">Phantom</option></select></label>
+<div id="share"><label>Share only with your friend<input readonly id="code"></label><button id="copy">Copy code</button></div>
 <p id="waiting"></p>
-<div class="pair"><button id="leave">Выйти</button><button id="start" class="primary">Начать</button></div>
+<div class="pair"><button id="leave">Leave</button><button id="start" class="primary">Start</button></div>
 </article></div>
 </section>
-<p id="error" role="alert"></p>
+<p id="error" data-aim-no-translate role="alert"></p>
 </main>
 <div id="game" hidden>
 <canvas id="view"></canvas>
 <div id="hud">
 <div id="score"><b id="ours">0</b><time id="clock"></time><b id="theirs">0</b></div>
-<div id="ping"></div><strong id="banner"></strong>
-<div id="feed"></div><div id="cross"></div><div id="ally"></div>
+<div id="ping"></div><strong id="banner" data-aim-no-translate></strong>
+<div id="feed" data-aim-no-translate></div><div id="cross"></div><div id="ally" data-aim-no-translate></div>
 <aside id="gear">
 <div id="rifle"><kbd>1</kbd><img id="rifleIcon" alt=""></div>
-<div id="knife"><kbd>3</kbd><img src="/aim-ui/collection/melee--default.webp" alt="Нож"></div>
+<div id="knife"><kbd>3</kbd><img src="/aim-ui/collection/melee--default.webp" alt="Knife"></div>
 </aside>
 <div id="vitals"><span id="ammo"><b id="mag"></b><span id="reserve"></span></span><span id="health"><b id="hp"></b> HP</span></div>
 </div>
 <article id="pause" hidden>
-<h2 id="heading">Экипировка</h2>
-<div id="stats"></div>
+<h2 id="heading">Equipment</h2>
+<div id="stats" data-aim-no-translate></div>
 <button id="collection">Collection</button>
-<p>1 / 3 или колесо · Оружие / нож<br>R · Перезарядка &nbsp; Tab / Esc · Меню</p>
+<p>1 / 3 or scroll · Rifle / knife<br>R · Reload &nbsp; Tab / Esc · Menu</p>
 <p id="status"></p>
-<button id="resume" class="primary">В игру</button>
-<button id="stop">Вернуться в лобби</button>
-<button id="quit">Покинуть комнату</button>
+<button id="resume" class="primary">Back to game</button>
+<button id="stop">Return to lobby</button>
+<button id="quit">Leave room</button>
 </article></div>
 <script src="collection.js"></script>
 <script src="frame-meter.js"></script>

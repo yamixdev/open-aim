@@ -5,6 +5,7 @@ import {createBlades,shadeBlade} from './blades.mjs';
 import {reloadTracks} from './equipment.mjs';
 import {prop,texture} from './prop.mjs';
 
+const t=window.__aimLang.t;
 const $ = id=>document.getElementById(id);
 const canvas=document.querySelector('canvas');
 
@@ -21,7 +22,7 @@ async function catalog() {
     }
     $('equipment').append(group);
   }
-  const blades=new Option('Джетт · X · Blade Storm','bladestorm');
+  const blades=new Option(t('Jett · X · Blade Storm'),'bladestorm');
   blades.dataset.slot='bladestorm';
   $('equipment').append(blades);
 }
@@ -57,7 +58,7 @@ async function start() {
   async function select(option,weapon) {
     selected=option;
     $('status').hidden=false;
-    $('status').textContent='Загрузка модели…';
+    $('status').textContent=t('Loading model…');
     const melee=weapon==='melee',blades=weapon==='bladestorm';
     const mode=$('motion');
     mode.querySelector('[value=action]').disabled=melee||blades;
@@ -85,7 +86,7 @@ async function start() {
       $('status').hidden=true;
     } catch (e) {
       console.error(e);
-      if (selected===option) $('status').textContent='Ошибка загрузки предмета';
+      if (selected===option) $('status').textContent=t('Failed to load item');
     }
   }
   const ground=new T.Mesh(new T.PlaneGeometry(30,30),new T.ShadowMaterial({opacity:.34}));
@@ -108,7 +109,7 @@ async function start() {
   window.addEventListener('resize',resize);
   resize();
   let angle=1, distance=4.7, elevation=.09, paused=false, close=false, last=performance.now(),time=0;
-  $('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Продолжить':'Пауза';};
+  $('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?t('Resume'):t('Pause');};
   $('face').onclick=()=>{
     close=!close;
     $('face').setAttribute('aria-pressed',String(close));
@@ -165,4 +166,4 @@ async function start() {
     renderer.render(scene,camera);
   });
 }
-start().catch(e=>{console.error(e);$('status').textContent='Ошибка загрузки модели. '+e.message;});
+start().catch(e=>{console.error(e);$('status').textContent=t('Failed to load model.')+' '+e.message;});

@@ -1,6 +1,8 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <meta charset="utf-8">
+<script src="/_aim_lang/loader.js"></script>
+
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Jett · Open Aim</title>
 <style>
@@ -22,18 +24,18 @@ button[aria-pressed=true]{color:#102536;background:#9fedef}
 @media(max-width:640px){header{top:2vh}form{bottom:1vh}button,select{padding:4px 8px;height:32px}}
 </style>
 <header><small>OPEN AIM　/　3P</small><h1>JETT</h1></header>
-<div id="status">Загрузка модели…</div>
-<canvas aria-label="Джетт. Перетащите для вращения, прокрутите для приближения."></canvas>
+<div id="status">Loading model…</div>
+<canvas aria-label="Jett. Drag to rotate and scroll to zoom."></canvas>
 <form onsubmit="return false">
-<label>Предмет<select id="equipment"></select></label>
-<label>Движение<select id="motion">
-<option value="idle">На месте</option><option value="walk">Ходьба</option><option value="run">Бег</option>
-<option value="side">Боковой шаг</option><option value="low">Присед</option><option value="creep">Ходьба сидя</option>
-<option value="jump">Прыжок</option><option value="equip">Доставание</option>
-<option value="action">Перезарядка</option><option value="fire">ЛКМ</option><option value="heavy">Сильный удар</option>
+<label>Item<select id="equipment"></select></label>
+<label>Movement<select id="motion">
+<option value="idle">Idle</option><option value="walk">Walk</option><option value="run">Run</option>
+<option value="side">Sidestep</option><option value="low">Crouch</option><option value="creep">Crouch walk</option>
+<option value="jump">Jump</option><option value="equip">Draw weapon</option>
+<option value="action">Reload</option><option value="fire">Left click</option><option value="heavy">Heavy attack</option>
 </select></label>
-<label>Наклон<input id="pitch" type="range" min="-1.5" max="1.5" step=".01" value="0"></label>
-<button id="face" aria-pressed="false">Лицо</button><button id="pause">Пауза</button>
+<label>Pitch<input id="pitch" type="range" min="-1.5" max="1.5" step=".01" value="0"></label>
+<button id="face" aria-pressed="false">Face view</button><button id="pause">Pause</button>
 </form>
 <script type="module" src="./preview.mjs"></script>
 </html>

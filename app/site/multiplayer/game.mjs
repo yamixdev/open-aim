@@ -4,6 +4,7 @@ import {keys,eye,move,clamp,DT} from './physics.mjs';
 import {world} from './world.mjs';
 import {hands} from './hands.mjs';
 
+const t=window.__aimLang.t;
 const bindings={KeyW:1,KeyS:2,KeyA:4,KeyD:8,Space:16,ControlLeft:32,ShiftLeft:64,KeyR:512};
 function unpack([x,y,z,yaw,pitch,vx,vy,vz,low,hp,ammo,reload,shot,knife,kills,ack,team,reserve]){
   return {x,y,z,yaw,pitch,vx,vy,vz,low,hp,ammo,reload,shot,knife,kills,ack,team,reserve};
@@ -26,7 +27,7 @@ export async function createGame({$,send,host,room,map,player,fail}){
   const stage=await world(renderer,cfg.map,map,count);
   const {scene,camera,models}=stage;
   let players=room.players,ping=0,stopped=false;
-  const name=i=>players[i]?.name||'Бот '+(i-1);
+  const name=i=>players[i]?.name||t('Bot')+' '+(i-1);
   const selected=i=>players[i]||bot;
   const prepareModels=()=>Promise.all(models.map((m,i)=>i===id?null:m.equip(selected(i))));
   const resize=()=>{
@@ -56,13 +57,13 @@ export async function createGame({$,send,host,room,map,player,fail}){
   async function resume(){
     if(state?.phase==='end')return;
     try{await canvas.requestPointerLock();}
-    catch{$('status').textContent='Нажмите «В игру» ещё раз, чтобы захватить мышь.';}
+    catch{$('status').textContent=t('Click the play button again to capture the mouse.');}
   }
   document.addEventListener('pointerlockchange',()=>{
     $('pause').hidden=locked();
     if(!locked()){reset();window.__aimRenderStop?.();}
     else {
-      $('resume').textContent='В игру';
+      $('resume').textContent=t('Back to game');
       send('ready');
     }
   },{signal:events.signal});
@@ -127,7 +128,7 @@ export async function createGame({$,send,host,room,map,player,fail}){
     }else offsetX=offsetZ=0;
     if(s.phase==='end'&&state?.phase!=='end'){
       window.__aimRoundCollection.close();
-      pause();$('heading').textContent=s.winner===me.team?'Матч выигран':'Матч проигран';
+      pause();$('heading').textContent=s.winner===me.team?t('Match won'):t('Match lost');
       $('resume').hidden=true;
     }
     state={...s,units};
@@ -148,14 +149,14 @@ export async function createGame({$,send,host,room,map,player,fail}){
       const secs=Math.ceil(left/128),mine=me.team,p=units[view];
       text('ours',score[mine]);text('theirs',score[1-mine]);
       text('clock',phase==='live'?Math.floor(secs/60)+':'+String(secs%60).padStart(2,'0'):phase==='prep'?secs:'—');
-      text('banner',phase==='loading'?'Ожидание игроков':phase==='prep'?'Подготовка':
-        phase==='live'?view!==id?'Наблюдение · '+name(view):'':
-        winner===-1?'Ничья':winner===mine?'Победа':'Поражение');
+      text('banner',phase==='loading'?t('Waiting for players'):phase==='prep'?t('Warmup'):
+        phase==='live'?view!==id?t('Spectating')+' · '+name(view):'':
+        winner===-1?t('Draw'):winner===mine?t('Victory'):t('Defeat'));
       text('feed',feed&&tick-feed[2]<440?name(feed[0])+'  ›  '+name(feed[1]):'');
       text('hp',p.hp);
       $('health').classList.toggle('low',p.hp<35);
       $('ammo').hidden=!!p.knife;
-      text('mag',p.reload?'Перезарядка':p.ammo);
+      text('mag',p.reload?t('Reloading'):p.ammo);
       $('mag').classList.toggle('loading',!!p.reload);
       text('reserve','/ '+p.reserve);
       const weapon=selected(view).weapon;
@@ -166,7 +167,7 @@ export async function createGame({$,send,host,room,map,player,fail}){
       }
       $('rifle').classList.toggle('active',!p.knife);
       $('knife').classList.toggle('active',!!p.knife);
-      if(!$('pause').hidden)text('stats',units.map((u,i)=>name(i)+'   ·   '+u.kills+' убийств   ·   '+u.hp+' HP').join('\n'));
+      if(!$('pause').hidden)text('stats',units.map((u,i)=>name(i)+'   ·   '+t('Kills')+' '+u.kills+'   ·   '+u.hp+' HP').join('\n'));
     }
     if(!coop)return;
     const friend=poses[1-id],tag=$('ally');
@@ -231,7 +232,7 @@ export async function createGame({$,send,host,room,map,player,fail}){
       if(!stopped)frameId=requestAnimationFrame(frame);
     }catch(error){
       console.error(error.stack);
-      fail('Ошибка отрисовки · '+error.message);
+      fail(t('Rendering error')+' · '+error.message);
     }
   }
   function dispose(){

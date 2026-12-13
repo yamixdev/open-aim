@@ -48,7 +48,7 @@ module.exports=function register(win,origin,site,scenes){
       proc.on('exit',()=>{
         if(child!==proc)return;
         child=null;
-        if(!wc.isDestroyed())wc.send('mp:event',{type:'error',reason:'Процесс матча завершился'});
+        if(!wc.isDestroyed())wc.send('mp:event',{type:'error',reason:'The match process stopped'});
       });
       proc.postMessage({...msg,physicsFile,maps});
     }else if(['start','stop','config','profile','ready','input'].includes(msg.type))child?.postMessage(msg);

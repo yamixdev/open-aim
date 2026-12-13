@@ -20,14 +20,14 @@ function valid(ip){
     !ip.endsWith('.255')&&!ip.startsWith('169.254.');
 }
 function invite(ip,key){
-  if(!valid(ip))throw Error('Укажите IPv4 хоста');
+  if(!valid(ip))throw Error('Enter the host IPv4 address');
   return 'OA1-'+Buffer.concat([Buffer.from(ip.split('.').map(Number)),key]).toString('base64url');
 }
 function decode(code){
-  if(typeof code!=='string'||!/^OA1-[\w-]{27}$/.test(code))throw Error('Неверный код комнаты');
+  if(typeof code!=='string'||!/^OA1-[\w-]{27}$/.test(code))throw Error('Invalid room code');
   const bytes=Buffer.from(code.slice(4),'base64url');
   const ip=bytes.subarray(0,4).join('.');
-  if(!valid(ip)||bytes.toString('base64url')!==code.slice(4))throw Error('Неверный код комнаты');
+  if(!valid(ip)||bytes.toString('base64url')!==code.slice(4))throw Error('Invalid room code');
   return {ip,key:bytes.subarray(4)};
 }
 
@@ -77,7 +77,7 @@ function room(init,emit,port=PORT){
     ping=echo=0;
   };
   if(host){
-    if(init.address!=='127.0.0.1'&&!addresses().some(a=>a.address===init.address))throw Error('Сетевой интерфейс недоступен');
+    if(init.address!=='127.0.0.1'&&!addresses().some(a=>a.address===init.address))throw Error('Network adapter unavailable');
     rotate();
   }else{
     const {ip,key}=decode(init.code);
@@ -106,7 +106,7 @@ function room(init,emit,port=PORT){
     else release();
     if(reason)emit({type:'error',reason});
   }
-  socket.on('error',e=>close(e.code==='EADDRINUSE'?'UDP 27841 уже занят':e.message));
+  socket.on('error',e=>close(e.code==='EADDRINUSE'?'UDP 27841 is already in use':e.message));
   socket.on('message',(buf,remote)=>{
     if(closed||peer&&(remote.address!==peer.address||remote.port!==peer.port))return;
     const now=performance.now();
@@ -115,7 +115,7 @@ function room(init,emit,port=PORT){
     const msg=wire.open(buf);
     if(!msg)return;
     if(msg.leave){
-      if(host){rotate();lobby();}else close('Хост закрыл комнату');
+      if(host){rotate();lobby();}else close('The host closed the room');
       return;
     }
     last=now;
@@ -155,7 +155,7 @@ function room(init,emit,port=PORT){
     if(closed)return;
     const now=performance.now();
     if(peer&&now-last>8000){
-      if(!host)return close('Нет ответа от хоста. Проверьте код, сеть и UDP 27841.');
+      if(!host)return close('No response from host. Check the code, network and UDP 27841.');
       rotate();lobby();
     }
     if(now>=heartbeat)lobby();
