@@ -15,6 +15,7 @@
 #include "procedural.hpp"
 #include "reflex_sight.hpp"
 #include "rig.hpp"
+#include "tangents.hpp"
 #include "bandit_reload.hpp"
 #include "vandal_fx.hpp"
 #include "kogitsune_sim.hpp"
@@ -193,6 +194,8 @@ struct Vertex {
 struct Material {
     std::string name;
     unsigned skin_layer{};
+    bool has_normal_map{};
+    bool generated_tangents{};
     std::array<ID3D11ShaderResourceView*, 6> textures{};
     std::array<ID3D11ShaderResourceView*, 6> valorant_textures{};
     ID3D11ShaderResourceView* arm_mask{nullptr};
@@ -789,6 +792,30 @@ Mesh mesh(ID3D11Device* device, const json& manifest, std::span<const std::byte>
     if (indices.empty() || std::ranges::any_of(indices, [count](auto i) { return i >= count; })) {
         throw std::runtime_error("Invalid viewmodel mesh indices");
     }
+    // Keep authored tangents and embedded effect tags exactly as supplied.
+    const auto wants_tangents = [](const Material& m) { return m.has_normal_map && !m.skin_layer; };
+    const bool generate = !is_arms && tangents.empty() && std::ranges::any_of(materials, wants_tangents);
+    if (generate) {
+        av::render::tangents::Builder frame(positions, normals, uv);
+        std::vector<bool> reserved(count);
+        const auto add = [&](std::size_t first, std::size_t length, std::size_t material) {
+            if (material >= materials.size() || first > indices.size() || length > indices.size() - first)
+                return; // the material group validation below reports invalid input
+            const std::span part(indices.data() + first, length);
+            if (wants_tangents(materials[material])) frame.add(part);
+            else for (const auto i : part) reserved[i] = true;
+        };
+        if (!spec.contains("groups")) add(0, indices.size(), 0);
+        else for (const auto& group : spec.at("groups"))
+            add(group.at("start").get<std::size_t>(), group.at("count").get<std::size_t>(),
+                group.at("materialIndex").get<std::size_t>());
+        for (std::size_t i = 0; i < count; ++i)
+            if (!reserved[i] && vertices[i].tangent == glm::vec4{0}) vertices[i].tangent = frame.at(i);
+    }
+    const auto placed = [&](Material material) {
+        material.generated_tangents = generate && wants_tangents(material);
+        return material;
+    };
     Mesh result;
     result.arms = is_arms;
     result.vertices = buffer(device, static_cast<unsigned>(vertices.size() * sizeof(Vertex)),
@@ -796,7 +823,7 @@ Mesh mesh(ID3D11Device* device, const json& manifest, std::span<const std::byte>
     result.indices = buffer(device, static_cast<unsigned>(indices.size() * sizeof(std::uint16_t)),
                             D3D11_BIND_INDEX_BUFFER, indices.data());
     if (!spec.contains("groups")) {
-        result.groups.push_back({0, static_cast<unsigned>(indices.size()), materials.front()});
+        result.groups.push_back({0, static_cast<unsigned>(indices.size()), placed(materials.front())});
     } else {
         for (const auto& group : spec.at("groups")) {
             const auto first = group.at("start").get<unsigned>();
@@ -810,7 +837,7 @@ Mesh mesh(ID3D11Device* device, const json& manifest, std::span<const std::byte>
                     " indices=" + std::to_string(indices.size()) + " mat=" +
                     std::to_string(material) + " mats=" + std::to_string(materials.size()));
             }
-            result.groups.push_back({first, length, materials[material]});
+            result.groups.push_back({first, length, placed(materials[material])});
         }
     }
     return result;
@@ -1043,6 +1070,7 @@ std::vector<Material> materials_from(ID3D11Device* gpu, ViewTextures& textures,
             optional_string(settings, "normalMap",
                 optional_bool(settings, "normalTexture", true)
                     ? optional_string(spec, "normalTexture") : ""));
+        mat.has_normal_map = !normal.empty();
         const auto orm = optional_string(maps, "roughnessMap",
             optional_string(settings, "ormMap",
                 optional_bool(settings, "ormTexture", true)
@@ -5489,6 +5517,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             context->OMSetDepthStencilState(model_depth(transparent), 1);
             cb.tint = group.material.tint;
             cb.material = group.material.values;
+            cb.lighting_flags.z = group.material.generated_tangents ? 1.f : 0.f;
             cb.emissive = group.material.emissive;
             cb.glow_mask = group.material.glow_mask;
             cb.kuronami = group.material.kuronami;
@@ -5551,6 +5580,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             context->OMSetDepthStencilState(model_depth(transparent), 1);
             cb.tint = group.material.tint;
             cb.material = group.material.values;
+            cb.lighting_flags.z = group.material.generated_tangents ? 1.f : 0.f;
             cb.emissive = group_emission(active_mesh, group);
             cb.glow_mask = group.material.glow_mask;
             cb.kuronami = group.material.kuronami;
@@ -5619,6 +5649,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
                 context->OMSetDepthStencilState(model_depth(transparent), 1);
                 cb.tint = group.material.tint;
                 cb.material = group.material.values;
+                cb.lighting_flags.z = group.material.generated_tangents ? 1.f : 0.f;
                 cb.emissive = group_emission(ef.mesh, group);
                 cb.glow_mask = group.material.glow_mask;
                 cb.kuronami = group.material.kuronami;
@@ -5757,6 +5788,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
                 context->OMSetDepthStencilState(model_depth(transparent), 1);
                 cb.tint = group.material.tint;
                 cb.material = group.material.values;
+                cb.lighting_flags.z = group.material.generated_tangents ? 1.f : 0.f;
                 cb.emissive = group_emission(m, group);
                 cb.glow_mask = group.material.glow_mask;
                 cb.kuronami = group.material.kuronami;
@@ -5915,6 +5947,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             }
             cb.tint = group.material.tint;
             cb.material = group.material.values;
+            cb.lighting_flags.z = group.material.generated_tangents ? 1.f : 0.f;
             cb.glow_mask = {0.f, 0.f, 0.f, 0.f};
             cb.kuronami = {0.f, 0.f, 0.f, 0.f};
             cb.view_time = {input.seconds, 0.f, 0.f, 0.f};
@@ -5966,6 +5999,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             const float normal_scale = g.normal ? 1.f : 0.f;
             cb.tint = {1.f, 1.f, 1.f, 1.f};
             cb.material = {normal_scale, normal_scale, g.roughness, g.metalness};
+            cb.lighting_flags.z = 0.f;
             cb.emissive = {g.emissive ? g.emissive_color : glm::vec3{0.f}, 0.f};
             cb.glow_mask = {0.f, 0.f, 0.f, 0.f};
             cb.kuronami = {0.f, 0.f, 0.f, 0.f};
@@ -6111,6 +6145,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
             context->OMSetDepthStencilState(model_depth(transparent), 1);
             cb.tint = group.material.tint;
             cb.material = group.material.values;
+            cb.lighting_flags.z = group.material.generated_tangents ? 1.f : 0.f;
             cb.emissive = group.material.emissive;
             cb.glow_mask = group.material.glow_mask;
             cb.kuronami = group.material.kuronami;
@@ -6176,6 +6211,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
                 }
                 cb.tint = group.material.tint;
                 cb.material = group.material.values;
+                cb.lighting_flags.z = group.material.generated_tangents ? 1.f : 0.f;
                 cb.emissive = group_emission(active_mesh, group);
                 cb.glow_mask = group.material.glow_mask;
                 cb.kuronami = group.material.kuronami;

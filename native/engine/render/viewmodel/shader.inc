@@ -17,7 +17,7 @@ cbuffer Model : register(b0) {
     float4 viewTime;  // x: seconds, for the water seam scroll
     float4 surface;
     float4 iridescence;  // mode 1: diffuse offset, contrast, intensity; mode 2: minU, maxU, sheen
-    float4 lightingFlags;  // x = valorant_lighting, y = local_count
+    float4 lightingFlags;  // x = valorant_lighting, y = local_count, z = generated tangent frame
     float4 sunDirection;
     float4 sunColor;
     float4 skyLight;
@@ -142,6 +142,9 @@ Pixel vs_main(Vertex v, uint vid : SV_VertexID) {
     o.clip = mul(projection, float4(o.p, 1));
     o.n = mul((float3x3)skin, v.n);
     o.t = float4(mul((float3x3)skin, v.tangent.xyz), v.tangent.w);
+    // Reflection (including left-handed presentation) flips a generated frame's handedness.
+    // Authored tangent data and effect tags retain their original semantics.
+    if (lightingFlags.z > .5 && determinant((float3x3)skin) < 0.0) o.t.w = -o.t.w;
     o.uv = v.uv;
     o.localPos = v.p;
     o.localNrm = v.n;
@@ -157,8 +160,11 @@ float3 sample_normal(Pixel i) {
     float3 n = normalize(i.n);
     float3 m = normalMap.Sample(materialSampler, i.uv).xyz * 2 - 1;
     m.xy *= material.xy;
-    if (dot(i.t.xyz, i.t.xyz) > 1e-10) {
-        float3 t = normalize(i.t.xyz);
+    float3 tangent = i.t.xyz;
+    if (lightingFlags.z > .5) tangent -= n * dot(n, tangent);
+    // Mixed or undefined UV seams keep the existing derivative fallback.
+    if (dot(tangent, tangent) > 1e-10 && (lightingFlags.z < .5 || abs(i.t.w) > .999)) {
+        float3 t = normalize(tangent);
         n = normalize(t * m.x + cross(n, t) * i.t.w * m.y + n * m.z);
     } else {
         float3 px = ddx(i.p);
