@@ -1,3 +1,5 @@
+#include "av/core/skin_levels.hpp"
+#include "av/core/kill_stage.hpp"
 #include "drill_audio.hpp"
 
 #include "av/core/path_text.hpp"
@@ -53,7 +55,15 @@ void DrillAudio::play(av::audio::Cue cue, std::string_view weapon, std::string_v
     const bool marshal_reload = !source && cue == av::audio::Cue::reload && weapon == "marshal";
     const auto previous_voice = marshal_reload ? mixer.last_voice() : 0;
     bool used_stock = false;
-    const bool started = bank_.play(mixer, cue, weapon, skin, stage, source, mix, false, true,
+    using Part=av::skin_levels::Part;
+    const auto gate = [&](Part p) { return av::skin_levels::locked(skin,p); };
+    const bool plain = (cue==av::audio::Cue::fire && gate(Part::fire_sound)) ||
+        (cue==av::audio::Cue::equip && gate(Part::equip_sound)) ||
+        (cue==av::audio::Cue::reload && gate(Part::reload_sound)) ||
+        (cue==av::audio::Cue::inspect && gate(Part::inspect_sound)) ||
+        (cue==av::audio::Cue::kill && gate(Part::banner));
+    const auto audible = plain ? std::string_view{} : av::skin_levels::owner(skin);
+    const bool started = bank_.play(mixer, cue, weapon, audible, stage, source, mix, false, true,
                                     stock, &used_stock, remote_action_voices);
     if (!source && cue == av::audio::Cue::equip) stock_equip_ = used_stock;
     else if (!source && (cue == av::audio::Cue::reload || cue == av::audio::Cue::inspect))
@@ -1110,7 +1120,7 @@ void DrillAudio::step(const av::sim::DrillRound& round, bool alternate, bool tou
     while (kills_ < result.kills) {
         ++kills_;
         if (kill_sound_) {
-            emit(Cue::kill, weapon.id, static_cast<unsigned>(kills_));
+            emit(Cue::kill, weapon.id, av::kill_stage(kills_));
         }
     }
     for (const auto& bot : round.bots()) {

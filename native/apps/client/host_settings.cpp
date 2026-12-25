@@ -1,3 +1,4 @@
+#include "av/core/skin_levels.hpp"
 #include "host_settings.hpp"
 #include "host_settings_crosshair.hpp"
 
@@ -553,6 +554,9 @@ HostSettingsReport apply_host_storage(const json& storage, PlayerSettings& setti
     if (const auto* v = text(storage, "aim-agent"); v && !v->empty() && v->size() <= 32) {
         prefs.agent = *v;
         ok("aim-agent");
+    }
+    if (const auto* levels = text(storage, "es-skin-levels")) {
+        if (levels->size()<=20000 && av::skin_levels::choose(*levels)) ok("es-skin-levels");
     }
     static constexpr std::pair<std::string_view, std::string_view> skins[]{
         {"es-classic-skin", "classic"}, {"es-shorty-skin", "shorty"},

@@ -5,6 +5,7 @@
 #include <deque>
 #include <tuple>
 #include "av/core/custom_skins.hpp"
+#include "av/core/skin_levels.hpp"
 #include "skin_controller.hpp"
 #include "viewmodel.hpp"
 #include "agents/kayo_tints.hpp"
@@ -1802,7 +1803,7 @@ struct Viewmodel::Impl {
 
     Impl(ID3D11Device* device, const std::filesystem::path& file,
          const std::filesystem::path& root, std::string_view id, bool optional,
-         bool* tried_local = nullptr, bool allow_local = true);
+         bool* tried_local = nullptr, bool allow_local = true, int skin_level = 0);
     void prepare(const ViewmodelInput& input);
     void load_kayo_arms();
     void load_player_arms(const std::string& name);
@@ -2710,7 +2711,7 @@ void Viewmodel::Impl::load_kayo_arms()
 
 Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
                       const std::filesystem::path& root, std::string_view id, bool optional,
-                      bool* tried_local, bool allow_local)
+                      bool* tried_local, bool allow_local, int skin_level)
     : device(gpu), asset_root(root)
 {
     // agent-arms-v1: web keeps Damascus Karambit's own arms for every agent.
@@ -4002,6 +4003,7 @@ float4 ps_main(Pixel i) : SV_Target {
         if (std::filesystem::is_regular_file(descriptor_file)) {
             try {
                 auto descriptor = vfx::parse_descriptor(read_json(descriptor_file), entry->chroma);
+                av::skin_levels::gate_effects(id, descriptor.effects, skin_level);
                 // muzzle-port-v1: the stock muzzle system draws the shot flash; skin fire-only
                 // muzzle effects would double it.
                 const auto at_muzzle = [](const vfx::Effect& effect) {
@@ -6370,21 +6372,21 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
 }
 
 Viewmodel::Viewmodel(ID3D11Device* device, const std::filesystem::path& pack,
-                     const std::filesystem::path& root, std::string_view id)
+                     const std::filesystem::path& root, std::string_view id, int skin_level)
 {
     bool tried_local = false;
     try {
-        impl_ = std::make_unique<Impl>(device, pack, root, id, true, &tried_local);
+        impl_ = std::make_unique<Impl>(device, pack, root, id, true, &tried_local, true, skin_level);
     } catch (const std::exception& e) {
         if (tried_local) {
             av::log(LogLevel::warning, std::string("Local Blade Storm unavailable; trying stock: ") + e.what());
-            impl_ = std::make_unique<Impl>(device, pack, root, id, true, nullptr, false);
+            impl_ = std::make_unique<Impl>(device, pack, root, id, true, nullptr, false, skin_level);
             return;
         }
         const auto* custom = av::custom_skins::find(id);
         if (!custom || (custom->weapon != "melee" && custom->flags.find_first_of("smvrhg")==std::string::npos)) throw;
         av::log(LogLevel::warning, "Retrying " + std::string(id) + " without optional VFX: " + e.what());
-        impl_ = std::make_unique<Impl>(device, pack, root, id, false);
+        impl_ = std::make_unique<Impl>(device, pack, root, id, false, nullptr, true, skin_level);
     }
 }
 

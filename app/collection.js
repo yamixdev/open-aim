@@ -174,6 +174,38 @@
   const stock = new Map(WEAPONS.map(w=>[w.id,w.skins.slice()]));
   const store = window.__aimDesktop?.skins;
   let offers = [], managed = [], checking = false, transfer = null, warning = "", retry = false;
+  let nativeLevels = [];
+  const levelFor = id => nativeLevels.find(item=>item.base.includes(id));
+  function levelChoice(family) {
+    try {const value=JSON.parse(localStorage.getItem("es-skin-levels")||"{}");return value && !Array.isArray(value)?value[family]:null;} catch {return null;}
+  }
+  function levelButtons(cur) {
+    if (!nativeCollection() || pauseDialog || cur.offer) return "";
+    const info=levelFor(cur.id);
+    if (!info) return "";
+    const active=info.levels.includes(levelChoice(info.family))?levelChoice(info.family):info.top;
+    return '<small>Upgrade level</small><div class="es-col-swatches" role="radiogroup" aria-label="Upgrade level">'+
+      info.levels.map(n=>'<button type="button" class="es-col-variant-text '+(active===n?'is-on':'')+
+        '" data-level="'+n+'" role="radio" aria-checked="'+(active===n)+'">Level '+n+'</button>').join("")+'</div>';
+  }
+  function selectLevel(id,n) {
+    const info=levelFor(id);
+    if (!info || !info.levels.includes(n) || !nativeCollection() || pauseDialog) return;
+    let levels={};
+    try {const raw=JSON.parse(localStorage.getItem("es-skin-levels")||"{}"); if(raw && typeof raw==="object"&&!Array.isArray(raw))levels=raw;}catch{}
+    if(n===info.top)delete levels[info.family];
+    else levels[info.family]=n;
+    try{localStorage.setItem("es-skin-levels",JSON.stringify(levels));}catch{}
+    render();
+  }
+  async function refreshLevels() {
+    try{
+      nativeLevels=nativeCollection()?await fetch("/api/local/native-levels").then(r=>r.json()):[];
+      if(!Array.isArray(nativeLevels))nativeLevels=[];
+    }catch{nativeLevels=[];}
+    if(page&&!pauseDialog)render();
+  }
+
   let observer;
   const photos = new Map();
   const familyId = s => s.family?.startsWith("custom:") ? s.family.slice(7) : s.id;
@@ -534,6 +566,7 @@
       <div class="es-col-info">
         <b>${cur.name}</b>
         ${cur.offer ? "" : fam.length ? `<small>Variant · ${cur.variant}</small><div class="es-col-swatches" role="radiogroup" aria-label="Variant">${fam.map((s) => `<button type="button" role="radio" aria-checked="${s.id === cur.id}" class="${s.id === cur.id ? "is-on " : ""}${s.swatch ? "" : "es-col-variant-text"}" data-skin="${s.id}" aria-label="${s.variant}" title="${s.variant}"${s.swatch ? ` style="--sw:${s.swatch}"` : ""}>${s.swatchImage ? `<img alt="" src="/aim-ui/collection/${s.swatchImage}" width="14" height="14"> ` : ""}${s.swatch ? "" : s.variant}</button>`).join("")}</div>` : `<small>${isOn ? "Equipped" : "Not equipped"}</small>`}
+        ${levelButtons(cur)}
         ${skinButtons(cur,isOn)}
       </div>
       <div class="es-col-strip">
@@ -594,6 +627,7 @@
     if (action === "delete") return armDelete(w);
     if (armedDelete) disarmDelete();
     if (action === "download") return changeSkin(w,action);
+    if (t.dataset.level) { selectLevel(state.preview,Number(t.dataset.level)); return; }
     if (t.dataset.skin) { state.preview = t.dataset.skin; render(); return; }
     if (t.classList.contains("es-col-equip") && !t.disabled && w.skins.some(s=>s.id===state.preview)) {
       if (pauseDialog) return applyInRound(w, state.preview);
@@ -615,6 +649,7 @@
     tabButton?.classList.add("is-active");
     if (store && !retry && !checking && !transfer) browse();
     else render();
+    if (nativeCollection()) void refreshLevels();
   }
   function close() {
     if (!page) return;

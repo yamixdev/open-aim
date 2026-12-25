@@ -1,3 +1,5 @@
+#include "av/core/kill_stage.hpp"
+#include "av/core/skin_levels.hpp"
 #include "drill_session.hpp"
 
 #include "av/core/path_text.hpp"
@@ -197,11 +199,19 @@ DrillSkin select_drill_skin(const fs::path& root, const std::wstring& weapon,
             return {};
         }
     };
-    auto pack = find(selected);
-    if (pack.empty() && selected != weapon) {
-        pack = find(weapon);
+    if (selected.size()<=64 && selected.find_first_not_of(L"abcdefghijklmnopqrstuvwxyz0123456789_-")==selected.npos) {
+        const std::string id(selected.begin(),selected.end());
+        const auto look=av::skin_levels::look(id);
+        if (!look.empty()) {
+            const std::wstring variant(look.begin(),look.end());
+            if (const auto pack=av::skin_levels::look_pack(root,look); !pack.empty())
+                return {pack,viewmodel_id(pack,variant),av::skin_levels::level(look)};
+        }
     }
-    return {pack, viewmodel_id(pack, selected)};
+    auto pack = find(selected);
+    if (pack.empty() && selected != weapon) pack = find(weapon);
+    const auto id=viewmodel_id(pack,selected);
+    return {pack,id,av::skin_levels::level_count(id)};
 }
 
 DrillLoadout::DrillLoadout(const WeaponRules& weapons, const DrillLoadoutRules& rules,
@@ -1826,7 +1836,7 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
                 kill_streak_ = fx_time() - last_kill_time_ <= multikill_seconds_
                     ? std::min(kill_streak_ + 1, 5u) : 1u;
                 last_kill_time_ = fx_time();
-                kill_events_.push_back({fx_time(), headshot, kill_streak_, {}, static_cast<unsigned>(i+1)});
+                kill_events_.push_back({fx_time(), headshot, av::kill_stage(i+1), {}, static_cast<unsigned>(i+1)});
                 // port: app/site/local/bot-ragdoll.mjs (start): the killing shot's hit part
                 // picks the region; shot events carry no damage (999, the Large rows), a knife
                 // hit is a body hit with its melee damage.

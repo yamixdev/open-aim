@@ -23,6 +23,7 @@ add_executable(aimval_tests
     sim_replay_tests.cpp
     ../client/loadout_rules.cpp
     sim_route_planner_tests.cpp
+    skin_level_tests.cpp
     sim_abilities.cpp
     sim_ability_trace.cpp
 )
@@ -77,7 +78,7 @@ if(NOT AIMVAL_HEADLESS)
         ../client/impact_emitters.cpp impact_emitters_tests.cpp
         ../client/drill_audio.cpp ../client/drill_draw.cpp ../../game/screens/creator_map.cpp
         creator_map_tests.cpp player_data_tests.cpp)
-    target_sources(aimval_tests PRIVATE mode_presentation_tests.cpp
+    target_sources(aimval_tests PRIVATE kill_banner_tests.cpp mode_presentation_tests.cpp
         ../client/ingame_hud.cpp ../client/ability_screen_fx.cpp ../client/agent_world_fx.cpp ../client/flash_fx.cpp ../client/raze_vfx.cpp ../client/bladestorm_vfx.cpp ../client/tourdeforce_vfx.cpp ../client/ability_world_fx.cpp
         death_camera_tests.cpp ../client/death_camera.cpp)
     target_link_libraries(aimval_tests PRIVATE av_audio windowscodecs ole32)

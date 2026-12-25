@@ -65,6 +65,7 @@ struct AgentParts {
 struct DrillSkin {
     std::filesystem::path pack;
     std::string id;
+    int level{};
 };
 
 [[nodiscard]] DrillSkin select_drill_skin(const std::filesystem::path& root,

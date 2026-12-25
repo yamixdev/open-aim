@@ -39,6 +39,7 @@ add_library(av_core STATIC
     engine/core/src/glb.cpp
     engine/core/src/json.cpp
     engine/core/src/log.cpp
+    engine/core/src/skin_levels.cpp
     engine/core/src/rng.cpp
 )
 target_include_directories(av_core PUBLIC engine/core/include)

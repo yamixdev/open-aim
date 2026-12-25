@@ -7,6 +7,7 @@
 #include "av/core/path_text.hpp"
 #include "av/core/json.hpp"
 #include "av/core/custom_skins.hpp"
+#include "av/core/skin_levels.hpp"
 #include "av/core/log.hpp"
 #include "player_data.hpp"
 #include "av/sim/scene_doc.hpp"
@@ -535,6 +536,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
         const auto log_size = std::filesystem::file_size(logs / "aimval.log", log_error);
         if (!log_error && log_size > 5'000'000) std::filesystem::remove(logs / "aimval.log", log_error);
         av::set_log_file(logs / "aimval.log");
+        av::skin_levels::mount(root);
         int argc = 0;
         const std::unique_ptr<wchar_t*, decltype(&LocalFree)>
             argv(CommandLineToArgvW(GetCommandLineW(), &argc), &LocalFree);

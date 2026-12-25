@@ -407,6 +407,8 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
     skinsChanged() {
       if (engine && !inRound) stop("Collection changed");
     },
+    skinLevels: () => available() ? require("./skin-level-catalog.js").installed(NATIVE_ROOT, path.dirname(EXE),
+      [process.env.AIMVAL_ASSETS, process.env.AIMVAL_PACK_ROOT, process.env.AIMVAL_CONTENT]) : [],
     runDir: RUN_DIR,
     lastRun: (code) => { const r = lastRuns.get(code); return r && Date.now() - r.at < 15 * 60000 ? { file: r.file, look: r.look } : null; },
     watch: (w) => { pendingWatch = { ...w, look: runLook.clean(w.look), at: Date.now() }; },

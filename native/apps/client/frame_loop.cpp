@@ -647,7 +647,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         ~PriorityGuard() { --count; }
     };
     const auto buy_cache_key = [](const DrillSkin& skin) {
-        return av::path_text(skin.pack) + "|" + skin.id;
+        return av::path_text(skin.pack) + "|" + skin.id + "|" + std::to_string(skin.level);
     };
     // ability-weapon-view-v1: guns an ability hands you (Chamber Headhunter / Tour de Force, Jett Blade
     // Storm) are not in a loadout slot, so they need their own viewmodels. Keyed by weapon id; a failed
@@ -1422,7 +1422,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
     // A cold slot and an explicit buy may overlap an old round. Publish a prepared model by key.
     const auto load_ready_gun = [&](const DrillSkin& skin) {
         return direct_guns->get(buy_cache_key(skin), [&] {
-            auto built = std::make_shared<av::Viewmodel>(renderer.device(), skin.pack, root, skin.id);
+            auto built = std::make_shared<av::Viewmodel>(renderer.device(), skin.pack, root, skin.id, skin.level);
             built->prepare(stand_in_target().Get(), renderer.width(), renderer.height());
             return built;
         }, "gun");
@@ -1518,7 +1518,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
         const auto skin = select_drill_skin(root, {id.begin(), id.end()}, L"");
         if (!skin.pack.empty()) {
             try {
-                loaded = std::make_shared<av::Viewmodel>(renderer.device(), skin.pack, root, skin.id);
+                loaded = std::make_shared<av::Viewmodel>(renderer.device(), skin.pack, root, skin.id, skin.level);
                 loaded->prepare(stand_in_target().Get(), renderer.width(), renderer.height()); // display-mode-v2: never the live target off the drawing thread
             } catch (const std::exception& error) {
                 av::log(av::LogLevel::warning, std::format("Ability viewmodel {} failed to load: {}",
@@ -1682,7 +1682,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                 -> std::pair<DrillSkin, std::shared_ptr<av::Viewmodel>> {
                 PriorityGuard foreground(*active_loads);
                 const auto build = [&](const DrillSkin& from) {
-                    auto built = std::make_shared<av::Viewmodel>(device, from.pack, root, from.id);
+                    auto built = std::make_shared<av::Viewmodel>(device, from.pack, root, from.id, from.level);
                     built->prepare(target.Get(), width, height);
                     built->preload_agent(parts.arms, parts.kit);
                     return built;
@@ -1742,7 +1742,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
             PriorityGuard foreground(*active_loads);
             try {
                 return {skin, direct_guns->get(key, [&] {
-                    auto model = std::make_shared<av::Viewmodel>(device, skin.pack, root, skin.id);
+                    auto model = std::make_shared<av::Viewmodel>(device, skin.pack, root, skin.id, skin.level);
                     model->prepare(target.Get(), width, height);
                     model->preload_agent(parts.arms, parts.kit);
                     return model;
@@ -1839,7 +1839,7 @@ nlohmann::json run(const Options& options, const Settings& settings,
                         if (skin.pack.empty()) return {};
                         const auto key = buy_cache_key(skin);
                         return {key, direct_guns->get(key, [&] {
-                            auto model = std::make_shared<av::Viewmodel>(device, skin.pack, root, skin.id);
+                            auto model = std::make_shared<av::Viewmodel>(device, skin.pack, root, skin.id, skin.level);
                             model->prepare(target.Get(), width, height);
                             model->preload_agent(item.parts.arms, item.parts.kit);
                             return model;

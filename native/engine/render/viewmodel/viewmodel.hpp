@@ -121,7 +121,7 @@ struct ViewmodelInput {
 class Viewmodel {
 public:
     Viewmodel(ID3D11Device* device, const std::filesystem::path& pack,
-              const std::filesystem::path& root, std::string_view id);
+              const std::filesystem::path& root, std::string_view id, int skin_level = 0);
     ~Viewmodel();
     [[nodiscard]] std::uint64_t estimated_cache_bytes() const noexcept;
     [[nodiscard]] bool shows_player_arms(std::string_view expected) const noexcept;
