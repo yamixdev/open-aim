@@ -694,6 +694,8 @@ private:
     static constexpr double win_coast_seconds = .7;
     PlayerDeath player_death_;
     std::vector<DrillKillEvent> kill_events_;
+    std::vector<kill_feed::Entry> kill_feed_;
+    void add_to_kill_feed(const CombatParticipantReport& bot, bool by_player, bool headshot);
     std::vector<DrillBotDeath> bot_deaths_;
     double multikill_seconds_{3}, last_kill_time_{-1e9};
     unsigned kill_streak_{};

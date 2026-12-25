@@ -155,6 +155,10 @@ TEST_CASE("D8 combat report uses the lethal drill shooter")
     CHECK(report.killer_armor == 50);
     CHECK(report.killer_agent_name == "KAY/O");
     CHECK(report.killer_weapon_name == "Vandal");
+    REQUIRE(frame.hud.kill_feed.size()==1);
+    CHECK(frame.hud.kill_feed.front().killer_name=="Training bot");
+    CHECK(frame.hud.kill_feed.front().weapon=="vandal");
+    CHECK_FALSE(frame.hud.kill_feed.front().by_player);
     const auto& row = report.opponents.front();
     CHECK(row.is_killer);
     CHECK(row.damage_taken == doctest::Approx(drill.result().damageTaken));
@@ -192,3 +196,60 @@ TEST_CASE("Overlay row layout places stats left-to-right and room code top-right
     CHECK_FALSE(drill.room.has_value());
 }
 
+
+
+TEST_CASE("Native buy menu draws and hits the same tile geometry across aspect ratios")
+{
+    for (const auto size : {std::pair{1920u,1080u},std::pair{1280u,960u},
+                            std::pair{800u,600u},std::pair{2560u,1440u}}) {
+        const auto [w,h]=size;
+        const auto stage=aimval::buy_menu_stage(w,h);
+        const auto& layout=aimval::buy_menu_layout(w,h);
+        REQUIRE(stage.scale>0.f);
+        for (const auto& tile:layout.tiles) {
+            const float x=stage.left+(tile.x+tile.w*.5f)*stage.scale;
+            const float y=stage.top+(tile.y+tile.h*.5f)*stage.scale;
+            CHECK(x>0.f); CHECK(x<w);
+            CHECK(y>0.f); CHECK(y<h);
+            CHECK(aimval::buy_menu_hit(w,h,x,y)==tile.id);
+        }
+        CHECK(aimval::buy_menu_hit(w,h,-1.f,-1.f).empty());
+    }
+}
+
+TEST_CASE("Native buy menu and kill feed emit valid draw data without optional pictures")
+{
+    auto* previous=ImGui::GetCurrentContext();
+    struct ContextGuard {
+        ImGuiContext* old;
+        ~ContextGuard(){ ImGui::DestroyContext(); ImGui::SetCurrentContext(old); }
+    };
+    ImGui::SetCurrentContext(ImGui::CreateContext());
+    ContextGuard guard{previous};
+    auto& io=ImGui::GetIO();
+    io.IniFilename=nullptr;
+    auto* family=io.Fonts->AddFontDefault();
+    unsigned char* pixels{}; int atlas_w{},atlas_h{};
+    io.Fonts->GetTexDataAsRGBA32(&pixels,&atlas_w,&atlas_h);
+    REQUIRE(pixels!=nullptr);
+    const aimval::HudFonts fonts{family,family,family};
+    const aimval::BuyMenuHud menu{.weapon="vandal",.armor="heavy",.original_gun="classic",.hovered="warden"};
+    const aimval::kill_feed::Entry entry{.killer_name="Player",.killer_agent="hush",.victim_name="Training bot",.victim_agent="jett",.weapon="vandal",.headshot=true,.by_player=true,.age=.4};
+    const std::array rows{aimval::kill_feed::Row{.entry=&entry}};
+    for (const auto size : {ImVec2{1920,1080},ImVec2{1280,960},ImVec2{800,600},ImVec2{2560,1440}}) {
+        io.DisplaySize=size;
+        io.DeltaTime=1.f/60.f;
+        ImGui::NewFrame();
+        auto* dl=ImGui::GetForegroundDrawList();
+        aimval::buy_menu::draw(*dl,fonts,size.x,size.y,menu,{}, {}, [](std::string_view){return aimval::HudPicture{};});
+        const auto menu_vertices=dl->VtxBuffer.Size;
+        CHECK(menu_vertices>100);
+        aimval::kill_feed::draw(*dl,family,rows,size.x-16,40,std::min(size.y/1080.f,size.x/1600.f));
+        CHECK(dl->VtxBuffer.Size>menu_vertices);
+        bool finite=true;
+        for (const auto& v:dl->VtxBuffer) finite &= std::isfinite(v.pos.x)&&std::isfinite(v.pos.y)&&std::isfinite(v.uv.x)&&std::isfinite(v.uv.y);
+        CHECK(finite);
+        ImGui::Render();
+        CHECK(ImGui::GetDrawData()->TotalVtxCount>100);
+    }
+}

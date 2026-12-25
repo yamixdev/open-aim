@@ -17,3 +17,11 @@ cmake --build --preset release --target aimval
 The engine is written to `build/release/apps/client/aimval-engine.exe`.
 
 Maps, skins and agents are not in this repository. They are built locally from your own VALORANT install into `assets-local/` and reach players through the game's first-start download.
+
+## Optional local material and HUD features
+
+`AIMVAL_GAME_SHADER=1` enables the local DXBC material path when using Valorant lighting. Supply only trusted local skin packs. The importer can include a material's `gameShader.ps` bytecode and the pictures named by its texture bindings. The engine validates the bytecode, reflected resource slots and animation constants; unsupported layouts, missing files and custom skin packages continue to use legacy materials.
+
+Collection exposes lower upgrade levels only when their matching look packs exist and the engine supports their remaining effect gates. Existing skins remain available; the new painted kill banners also fall back to the existing art until compatible assets are installed. Hush Tracking is experimental and uses procedural visuals until local Hush assets are available.
+
+The native round HUD uses the included OFL font families and shared buy-menu layout and input hit testing. Set `AIMVAL_HUD_STYLE=valorant` to use the previous sprite-based HUD while comparing the two styles.

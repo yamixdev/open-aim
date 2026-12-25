@@ -1731,27 +1731,31 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
                 shot_effects_.add_knife_mark(melee.point, melee.normal, melee.heavy, fx_time());
             }
         }
-        const auto participant = [&](std::uint32_t id) -> CombatParticipantReport& {
-            auto [entry, inserted] = combat_participants_.try_emplace(id);
-            auto& row = entry->second;
-            if (inserted) {
-                const auto bot = std::ranges::find(round_.bots(), id, &DrillBot::id);
-                row.player_name = "Bot";
-                if (bot != round_.bots().end()) {
-                    const auto& actors = drill_.doc.actors;
-                    const auto actor = std::ranges::find(actors, bot->templateId, &SceneActor::id);
-                    if (actor != actors.end() && !actor->name.empty()) row.player_name = actor->name;
-                    const auto& spawners = drill_.doc.spawners;
-                    const auto spawner = std::ranges::find(spawners, bot->spawnerId, &SceneSpawner::id);
-                    if (spawner != spawners.end() && spawner->name && !spawner->name->empty())
-                        row.player_name = *spawner->name;
+        const auto bot_row = [&](std::uint32_t id) {
+            CombatParticipantReport row;
+            const auto bot = std::ranges::find(round_.bots(), id, &DrillBot::id);
+            row.player_name = "Bot";
+            if (bot != round_.bots().end()) {
+                const auto& actors = drill_.doc.actors;
+                const auto actor = std::ranges::find(actors, bot->templateId, &SceneActor::id);
+                if (actor != actors.end() && !actor->name.empty()) row.player_name = actor->name;
+                const auto& spawners = drill_.doc.spawners;
+                const auto spawner = std::ranges::find(spawners, bot->spawnerId, &SceneSpawner::id);
+                if (spawner != spawners.end() && spawner->name && !spawner->name->empty())
+                    row.player_name = *spawner->name;
+                if (bot->body) {
                     row.agent_id = bot->body->look.value_or("");
-                    row.agent_name = combat_display_name(row.agent_id);
                     row.weapon_id = bot->body->weapon.value_or(bot->armed ? "vandal" : "");
-                    row.weapon_name = combat_display_name(row.weapon_id);
-                }
+                } else if (bot->armed) row.weapon_id = "vandal";
+                row.agent_name = combat_display_name(row.agent_id);
+                row.weapon_name = combat_display_name(row.weapon_id);
             }
             return row;
+        };
+        const auto participant = [&](std::uint32_t id) -> CombatParticipantReport& {
+            const auto known = combat_participants_.find(id);
+            return known != combat_participants_.end() ? known->second
+                                                       : combat_participants_.emplace(id, bot_row(id)).first->second;
         };
         if (drill_.doc.rules.playerDeath == "endRound") {
             for (const auto& hit : round_.hits())
@@ -1765,6 +1769,7 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
             if (shot.healthAfter <= 0 && !player_death_.from) {
                 player_death_.region = shot.zone == HitZone::head ? "Headshot"
                     : shot.zone == HitZone::legs ? "Legshot" : "Normal";
+                add_to_kill_feed(bot_row(shot.id), false, shot.zone == HitZone::head);
                 player_death_.damage = shot.damage;
                 player_death_.from = std::array<float, 3>{static_cast<float>(shot.origin.x),
                     static_cast<float>(shot.origin.y), static_cast<float>(shot.origin.z)};
@@ -1837,6 +1842,9 @@ void DrillSession::advance(double elapsed, DrillAudio* audio)
                     ? std::min(kill_streak_ + 1, 5u) : 1u;
                 last_kill_time_ = fx_time();
                 kill_events_.push_back({fx_time(), headshot, av::kill_stage(i+1), {}, static_cast<unsigned>(i+1)});
+                const auto fallen = std::ranges::find(round_.bots(), kill.id, &DrillBot::id);
+                if (fallen != round_.bots().end() && fallen->body && fallen->body->shape == BodyShape::humanoid)
+                    add_to_kill_feed(bot_row(kill.id), true, headshot);
                 // port: app/site/local/bot-ragdoll.mjs (start): the killing shot's hit part
                 // picks the region; shot events carry no damage (999, the Large rows), a knife
                 // hit is a body hit with its melee damage.
@@ -2658,6 +2666,27 @@ std::shared_ptr<const std::vector<HeadWallLine>> DrillSession::head_wall_lines()
     return head_wall_lines_;
 }
 
+void DrillSession::add_to_kill_feed(const CombatParticipantReport& bot, bool by_player, bool headshot)
+{
+    const double now = fx_time();
+    std::erase_if(kill_feed_, [&](const kill_feed::Entry& e) { return now < e.age || now - e.age >= kill_feed::lifetime; });
+    if (kill_feed_.size() >= kill_feed::max_rows) kill_feed_.erase(kill_feed_.begin());
+    const auto agent = round_.abilities().agent;
+    const std::string me(agent == av::sim::AgentId::none ? "jett" : av::sim::agent_name(agent));
+    // A plain bot has no name of its own: VALORANT shows the agent then.
+    const auto& name = bot.player_name == "Bot" && !bot.agent_name.empty() ? bot.agent_name : bot.player_name;
+    kill_feed::Entry e;
+    e.killer_name = by_player ? combat_display_name(me) : name;
+    e.killer_agent = by_player ? me : bot.agent_id;
+    e.victim_name = by_player ? name : combat_display_name(me);
+    e.victim_agent = by_player ? bot.agent_id : me;
+    e.weapon = by_player ? std::string(weapon().id) : bot.weapon_id;
+    e.headshot = headshot;
+    e.by_player = by_player;
+    e.age = now;
+    kill_feed_.push_back(std::move(e));
+}
+
 SessionPresentation DrillSession::presentation() const
 {
     SessionPresentation out(weapon(), round_.weapon_state(), active_slot());
@@ -2738,6 +2767,10 @@ SessionPresentation DrillSession::presentation() const
         h.iso_duel = std::move(d);
         h.waves.reset(); // the wave chip is hidden on this card (iso-duel-hud-v2)
     }
+    for (auto e : kill_feed_) {
+        e.age = fx_time() - e.age;
+        if (e.age >= 0 && e.age < kill_feed::lifetime) h.kill_feed.push_back(std::move(e));
+    }
     h.left_score = static_cast<int>(r.result().kills);
     h.right_score = r.result().targetsTotal
         ? static_cast<int>(*r.result().targetsTotal)
@@ -2755,6 +2788,17 @@ SessionPresentation DrillSession::presentation() const
         alive_bots, has_bots, unlimited_spawns, any_target_remains);
     h.enemy_portraits.assign(static_cast<std::size_t>(enemy_count),
                              {HudPortraitKind::bot, true});
+    if (!unlimited_spawns) {
+        std::vector<SideFace> bots;
+        for (const auto& bot : r.bots())
+            if (bot.body && bot.body->shape == BodyShape::humanoid)
+                bots.push_back({bot.body->look.value_or(""),bot.alive});
+        if (!bots.empty()) {
+            h.their_side=pick_side_faces(std::move(bots));
+            h.my_side.shown.push_back({std::string(av.agent==av::sim::AgentId::none?"jett":av::sim::agent_name(av.agent)),
+                                         !r.result().playerDied && r.health()>0});
+        }
+    }
     h.agent = av.agent;
     h.abilities_enabled = av.enabled;
     h.hud_time_seconds = r.result().time;
@@ -2850,6 +2894,7 @@ SessionPresentation DrillSession::presentation() const
                                 av.hushEquipping == i+1, av.hushDiceOut[i], i == 0 ? "Q" : "E"};
         h.abilities[3] = {av.hushUltCharges, 1, av.enabled && (av.hushUltCharges > 0 || av.hushUltSeconds > 0 || av.hushUltOut),
                           av.hushUltOut, false, "X"};
+        h.hush_ult_seconds = av.hushUltSeconds;
     }
     // ability-key-labels-v1 (18 Dec 2026): show the player's own keys (Settings > Controls agent tabs).
     for (std::size_t i = 0; i < h.abilities.size(); ++i) h.abilities[i].key = ability_keys_[i];
