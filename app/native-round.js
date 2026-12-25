@@ -6,6 +6,7 @@ const fs = require("fs");
 const net = require("net");
 const path = require("path");
 const { spawn } = require("child_process");
+const runLook = require("./run-look.js");
 const mac = process.platform === "darwin" ? require("./mac-engine") : null; // mac-engine-v1: the same engine, through Wine
 
 // native-push is the native test bench since 10 Dec (patch-1, offline only); its assets-local
@@ -25,11 +26,12 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
   const RUN_DIR = path.join(app.getPath("userData"), "runs");
   // odd-pcs-v1 (19 Dec 2026): the install folder can be read-only, so the engine's log and error text go here.
   const LOG_DIR = path.join(app.getPath("userData"), "engine-logs");
-  const lastRuns = new Map(); // share code -> { file, at }
+  const lastRuns = new Map(); // share code -> { file, look, at }
+  let currentLook = null;
   let pendingWatch = null, watching = null; // { code, file, agent }
   function keepRun(file) {
     const code = /run-([a-f0-9]{16})-\d+\.json$/i.exec(file || "")?.[1]?.toLowerCase();
-    if (code) lastRuns.set(code, { file, at: Date.now() });
+    if (code) lastRuns.set(code, { file, look: currentLook, at: Date.now() });
     try { // keep the newest 30
       const all = fs.readdirSync(RUN_DIR).filter((f) => /^run-.*\.json$/.test(f))
         .map((f) => ({ f, t: fs.statSync(path.join(RUN_DIR, f)).mtimeMs })).sort((a, b) => b.t - a.t);
@@ -45,9 +47,7 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
 
   let inRound = false, skinPaused = false;
   let skinRequest = 0, pendingSkin = null;
-  const SKIN_WEAPONS = new Set(["classic", "shorty", "frenzy", "ghost", "bandit", "sheriff",
-    "stinger", "spectre", "bucky", "judge", "bulldog", "guardian", "warden", "phantom", "vandal",
-    "marshal", "outlaw", "operator", "ares", "odin", "melee"]);
+  const SKIN_WEAPONS = new Set(runLook.WEAPONS);
   function settleSkin(ok) {
     if (!pendingSkin) return;
     const request = pendingSkin;
@@ -126,7 +126,7 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
     if (m.type === "hello") engine.helloDone();
     if (m.type === "result" || (m.type === "error" && m.for === "load")) inRound = false;
     if (m.type === "result") {
-      if (m.runFile) keepRun(m.runFile);
+      if (m.runFile && !watching) keepRun(m.runFile);
       if (m.watch && watching) {
         const win = getWindow();
         const detail = { code: watching.code, place: watching.place, name: watching.name, verified: !!m.watch.verified, recorded: m.watch.recorded?.score ?? null, got: m.score ?? null, played: m.watch.played, inputs: m.watch.inputs, tick: m.watch.tick };
@@ -262,7 +262,14 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
   const LOCK_AGENTS = new Set(["none", "jett", "neon", "chamber", "reyna", "iso", "raze", "cypher", "smonk"]);
   let lockedAgent = null;
   let missingShown = false; // install-check-v1
-  const withLock = (settings) => (lockedAgent ? { ...settings, "aim-agent": lockedAgent } : settings);
+  function roundSettings(storage) {
+    const settings = settingsOf(storage);
+    const viewerLook = runLook.of(settings);
+    const agent = watching && LOCK_AGENTS.has(watching.agent) ? watching.agent : lockedAgent;
+    if (!watching) currentLook = viewerLook;
+    const equipped = runLook.wear(settings, watching?.look || viewerLook);
+    return agent ? { ...equipped, "aim-agent": agent } : equipped;
+  }
   async function load(doc, brief, storage) {
     // install-check-v1: an installed game without the engine exe = a broken install. The loading screen only says
     // "Preparation failed", so a Windows message box says what happened (once per session).
@@ -326,18 +333,14 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
     if (typeof item.docBytes !== "number") delete item.docBytes;
     const scene = { authorNickname: "", authorUid: "", blockCount: Array.isArray(doc.blocks) ? doc.blocks.length : 0, description: "", doc };
     lockedAgent = LOCK_AGENTS.has(doc.rules?.lockAgent) ? doc.rules.lockAgent : null;
-    let settings = withLock(settingsOf(storage));
-    // No `rank`: the doc already carries the picked (or the drill's own) enemy rank (rank-scene-v1).
-    const msg = { type: "load", drill: { item, scene }, storage: settings };
-    // run-replay-v1: a Watch started for this drill plays the downloaded run, as the agent it was played with.
-    watching = null;
-    if (pendingWatch && pendingWatch.code === code.toLowerCase() && Date.now() - pendingWatch.at < 120000) {
-      watching = pendingWatch;
+    // A pending Watch is consumed only by its own drill, and is never carried into the next play.
+    watching = pendingWatch && pendingWatch.code === code.toLowerCase() && Date.now() - pendingWatch.at < 120000 ? pendingWatch : null;
+    pendingWatch = null;
+    const msg = { type: "load", drill: { item, scene }, storage: roundSettings(storage) };
+    if (watching) {
       msg.watch = watching.file;
       msg.watchName = String(watching.name || ""); // replay-controls-v1: shown on the Watch bar
-      if (/^[a-z]{2,16}$/.test(watching.agent || "")) msg.storage = settings = { ...settings, "aim-agent": watching.agent };
     }
-    pendingWatch = null;
     if (typeof brief?.easyAids === "boolean") msg.easyAids = brief.easyAids; // aim-aids-native-v1
     if (!send(msg)) throw new Error("engine not connected");
     return { ok: true };
@@ -354,7 +357,7 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
     try { return await load(doc, brief, storage); } catch (err) { inRound = false; log(`load failed: ${err.message}`); return { ok: false, msg: err.message }; }
   });
   ipcMain.handle("aim:native:prepare-skin", (event, weapon, storage) => {
-    if (event.sender !== getWindow()?.webContents || !skinPaused || !engine?.sock ||
+    if (event.sender !== getWindow()?.webContents || watching?.look || !skinPaused || !engine?.sock ||
         !SKIN_WEAPONS.has(weapon) || !storage || typeof storage !== "object" || Array.isArray(storage)) return false;
     const key = "es-" + weapon + "-skin", skin = storage[key];
     if (typeof skin !== "string" || !/^[a-z0-9_-]{1,64}$/.test(skin)) return false;
@@ -380,7 +383,7 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
   ipcMain.on("aim:native:cmd", (event, type, storage) => {
     if (event.sender !== getWindow()?.webContents) return;
     // live-settings-v1: resume carries the current settings, so pause-menu changes apply without a restart.
-    if ((type === "resume" || type === "replay") && storage && typeof storage === "object") send({ type, storage: withLock(settingsOf(storage)) });
+    if ((type === "resume" || type === "replay") && storage && typeof storage === "object") send({ type, storage: roundSettings(storage) });
     else if (type === "start" || type === "resume" || type === "quit-round" || type === "handback" || type === "restart") send({ type });
     // replay-controls-v1: Watch controls from the page ({ seek: seconds, speed, paused }).
     else if (type === "watch-control" && watching && storage && typeof storage === "object") {
@@ -405,8 +408,8 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
       if (engine && !inRound) stop("Collection changed");
     },
     runDir: RUN_DIR,
-    lastRun: (code) => { const r = lastRuns.get(code); return r && Date.now() - r.at < 15 * 60000 ? r.file : null; },
-    watch: (w) => { pendingWatch = { ...w, at: Date.now() }; },
+    lastRun: (code) => { const r = lastRuns.get(code); return r && Date.now() - r.at < 15 * 60000 ? { file: r.file, look: r.look } : null; },
+    watch: (w) => { pendingWatch = { ...w, look: runLook.clean(w.look), at: Date.now() }; },
     watching: () => watching,
   };
 }

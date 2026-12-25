@@ -1812,14 +1812,15 @@ ipcMain.handle("aim:workshop:submitScore", async (_event, code, round, played) =
   return keepBoard(code, posted);
 });
 async function uploadRun(code, boardScore) {
-  const file = nativeRoundApi?.lastRun(code);
-  if (!file) return false;
-  const text = fs.readFileSync(file, "utf8");
+  const recording = nativeRoundApi?.lastRun(code);
+  if (!recording) return false;
+  const text = fs.readFileSync(recording.file, "utf8");
   const run = JSON.parse(text);
   if (Math.round(Number(run?.result?.score)) !== boardScore) return false; // not the round that made the place
   // run-upload-no-paths-v1 (17 Dec 2026): the engine's local folders (recordDir, the map's collision file path)
   // name the player's Windows account and never leave this PC. Watching needs neither field.
   delete run.recordDir;
+  if (recording.look) run.look = recording.look;
   if (typeof run.collision === "string") run.collision = path.basename(run.collision.replace(/\\/g, "/"));
   const gz = require("zlib").gzipSync(Buffer.from(JSON.stringify(run), "utf8")).toString("base64");
   const res = await workshopRequest("/v1/workshop/" + code + "/run", { method: "POST", authorized: true, body: { run: gz } });
@@ -1837,7 +1838,7 @@ ipcMain.handle("aim:workshop:watchRun", async (_event, code, place, name) => {
   fs.mkdirSync(nativeRoundApi.runDir, { recursive: true });
   const file = path.join(nativeRoundApi.runDir, "watch-" + code + "-" + place + ".json");
   fs.writeFileSync(file, text);
-  nativeRoundApi.watch({ code, file, agent: run.agent, place, name: String(name || "").slice(0, 60) });
+  nativeRoundApi.watch({ code, file, agent: run.agent, look: run.look, place, name: String(name || "").slice(0, 60) });
   return { ok: true, score: data.score, agent: run.agent };
 });
 // Moderator: set a drill's cover (base64 JPEG/PNG/WebP) or reset it (image null).

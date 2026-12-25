@@ -416,6 +416,7 @@ test("idle native engine picks up Collection changes and an old exit cannot clos
       socket.emit("data",'{"type":"hello"}\n');
       return child;
     }},
+    "./run-look.js":require("../app/run-look.js"),
     "./custom-skins.js":{current:()=>({env})}
   };
   const module={exports:{}};

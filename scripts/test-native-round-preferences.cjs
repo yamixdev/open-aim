@@ -14,9 +14,9 @@ function fakeNative(t, platform) {
   const ipc = new EventEmitter();
   const handlers = new Map(), sent = [];
   ipc.handle = (channel, fn) => handlers.set(channel, fn);
-  const win = { getNativeWindowHandle: () => Buffer.alloc(8), isDestroyed: () => false, webContents: { send() {} } };
+  const win = { getNativeWindowHandle: () => Buffer.alloc(8), isDestroyed: () => false, show() {}, focus() {}, webContents: { send() {} } };
   const app = Object.assign(new EventEmitter(), { getPath: () => root, isPackaged: false });
-  let connect, spawnedWith;
+  let connect, spawnedWith, socket;
   const createServer = cb => {
     connect = cb;
     return Object.assign(new EventEmitter(), { listen(name, fn) { fn(); }, close() {} });
@@ -24,7 +24,7 @@ function fakeNative(t, platform) {
   const spawn = kind => (exe, args) => {
     spawnedWith = kind;
     const child = Object.assign(new EventEmitter(), { exitCode: null, kill() {} });
-    const socket = Object.assign(new EventEmitter(), { setEncoding() {}, write(data) { sent.push(JSON.parse(data)); } });
+    socket = Object.assign(new EventEmitter(), { setEncoding() {}, write(data) { sent.push(JSON.parse(data)); } });
     connect(socket);
     socket.emit('data', '{"type":"hello"}\n');
     return child;
@@ -33,22 +33,28 @@ function fakeNative(t, platform) {
     electron: { app }, fs, path, net: { createServer },
     child_process: { spawn: spawn('win32') },
     './mac-engine': { createServer, available: () => true, spawnEngine: spawn('wine') },
-    './custom-skins.js': { current: () => ({ env: {} }) },
+    './run-look.js': require('../app/run-look.js'), './custom-skins.js': { current: () => ({ env: {} }) },
   };
   const module = { exports: {} };
   vm.runInNewContext(source, {
-    module, __dirname: root, require: key => deps[key], setTimeout, clearTimeout,
+    module, __dirname: root, require: key => deps[key],
+    setTimeout: () => 1, clearTimeout() {},
     process: { platform, pid: 123, env: { AIM_NATIVE_EXE: process.execPath } },
   });
   const groups = [{ actors: ['bot1'], crouchable: true }, { actors: ['bot2'], keepLook: true }, null];
-  module.exports.register({
+  const api = module.exports.register({
     app, ipcMain: ipc, getWindow: () => win, appId: 'test',
     itemFor: () => null,
     shuffleFor: code => code === 'fixture' ? { agentCount: 9, crouch: 1, groups } : undefined,
   });
   const event = { sender: win.webContents };
   return {
-    load: (doc, storage) => handlers.get('aim:native:load')(event, doc, { shareCode: 'fixture' }, storage),
+    load: (doc, storage, code = 'fixture') => handlers.get('aim:native:load')(event, doc, { shareCode: code }, storage),
+    watch: w => api.watch(w),
+    lastRun: code => api.lastRun(code),
+    receive: msg => socket.emit('data', JSON.stringify(msg) + '\n'),
+    replay: storage => ipc.emit('aim:native:cmd', event, 'replay', storage),
+    prepare: () => handlers.get('aim:native:prepare-skin')(event, 'vandal', {'es-vandal-skin': 'prime-vandal'}),
     resume: storage => ipc.emit('aim:native:cmd', event, 'resume', storage),
     get last() { return sent.at(-1); },
     get backend() { return spawnedWith; },
@@ -83,3 +89,55 @@ for (const platform of ['win32', 'darwin']) {
     assert.equal(host.last.storage['aim-agent'], 'chamber');
   });
 }
+
+test('Watch applies the recorded loadout on load, resume and replay; new play restores the viewer', async t => {
+  const h = fakeNative(t, 'win32');
+  const code = 'aabbccddeeff1234', doc = { rules: {} };
+  const storage = {'aim-agent': 'neon', 'aim-native-agent': 'smonk',
+    'es-vandal-skin': 'prime-vandal', 'es-ghost-skin': 'smite-ghost',
+    'es-prelude-chroma': 'white', 'es-skin-levels': '{"prime-vandal":4}', 'privacy': 'local'};
+  h.watch({ code, file: 'watch.json', agent: 'jett', look: {
+    skins: { vandal: 'prelude-vandal-blue', ghost: 'default', 'made-up': 'other', phantom: '../../bad' },
+    levels: {'prelude-vandal': 2, 'evil/': 2, 'prime-vandal': -1},
+  } });
+  assert.equal((await h.load(doc, storage, code)).ok, true);
+  function check() {
+    assert.equal(h.last.storage['aim-agent'], 'jett');
+    assert.equal(h.last.storage['es-vandal-skin'], 'prelude-vandal');
+    assert.equal(h.last.storage['es-prelude-chroma'], 'blue');
+    assert.equal(h.last.storage['es-ghost-skin'], 'default');
+    assert.equal(h.last.storage['es-phantom-skin'], 'default');
+    assert.equal(h.last.storage['es-made-up-skin'], undefined);
+    assert.deepEqual(JSON.parse(h.last.storage['es-skin-levels']), {'prelude-vandal':2});
+  }
+  check();
+  h.receive({ type:'paused', reason:'focus' });
+  assert.equal(await h.prepare(), false);
+  h.resume(storage); check();
+  h.replay(storage); check();
+  assert.equal(storage['es-vandal-skin'], 'prime-vandal');
+  assert.equal((await h.load(doc, storage, code)).ok,true);
+  assert.equal(h.last.storage['aim-agent'], 'smonk');
+  assert.equal(h.last.storage['es-vandal-skin'], 'prime-vandal');
+  assert.equal(h.last.storage['es-ghost-skin'], 'smite-ghost');
+});
+
+test('Run appearance contains only bounded cosmetic data; older Watch keeps viewer cosmetics and agent', async t => {
+  const h = fakeNative(t, 'win32');
+  const code = 'aabbccddeeff1234', doc = { rules: {} };
+  const storage = {'aim-agent':'neon','es-vandal-skin':'prelude-vandal','es-prelude-chroma':'green',
+    'es-ghost-skin':'default','es-skin-levels':'{"prelude-vandal":3,"bad":100}', 'privacy':'secret'};
+  await h.load(doc, storage, code);
+  const file = 'run-' + code + '-123.json';
+  h.receive({type:'result',runFile:file});
+  const run = h.lastRun(code);
+  assert.equal(run.file, file);
+  assert.deepEqual(JSON.parse(JSON.stringify(run.look)), {skins:{vandal:'prelude-vandal-green'},levels:{'prelude-vandal':3}});
+  h.watch({code,file:'old-watch.json',agent:'jett'});
+  await h.load(doc,storage,code);
+  assert.equal(h.last.storage['es-vandal-skin'],'prelude-vandal');
+  h.resume(storage);
+  assert.equal(h.last.storage['aim-agent'],'jett');
+  h.receive({type:'result',runFile:'run-'+code+'-456.json',watch:{verified:true}});
+  assert.equal(h.lastRun(code).file,file);
+});
