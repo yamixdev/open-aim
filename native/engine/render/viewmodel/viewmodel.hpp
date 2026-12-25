@@ -42,6 +42,7 @@ struct ViewmodelInput {
     float inspect_seconds{-1};
     unsigned eliminations{};
     float elimination_seconds{-1};
+    int ammo{-1}, magazine_size{};
     bool left_handed{};
     float fov_horizontal{70};
     float aim_yaw{};

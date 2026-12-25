@@ -63,17 +63,36 @@ ImageUsage usage_for(const std::string& name)
     return ImageUsage::color;
 }
 
-void find_references(const json& data, std::set<std::string>& refs)
+// Shader descriptors reference local pack members that need not use the legacy image/bin extensions.
+// These inputs are optional: incomplete game materials must not prevent a legacy skin from cooking.
+void shader_references(const json& shader, std::set<std::string>& refs)
+{
+    if (!shader.is_object()) return;
+    const auto add=[&](const json& item, const char* key) {
+        if (!item.is_object() || !item.contains(key) || !item.at(key).is_string()) return;
+        const auto& name=item.at(key).get_ref<const std::string&>();
+        if (!name.empty() && name.size()<=240 && name.front()!='/' && name.find("..") == name.npos &&
+            name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-. /")==name.npos)
+            refs.insert(name);
+    };
+    add(shader,"ps");
+    if (shader.contains("textures") && shader.at("textures").is_array())
+        for (const auto& texture : shader.at("textures")) add(texture,"picture");
+}
+
+void find_references(const json& data, std::set<std::string>& refs,
+                     std::set<std::string>* shaders = nullptr)
 {
     if (data.is_string()) {
         const auto& name = data.get_ref<const std::string&>();
-        if (is_image(name) || name.ends_with(".bin")) {
-            refs.insert(name);
+        if (is_image(name) || name.ends_with(".bin")) refs.insert(name);
+    } else if (data.is_object()) {
+        for (const auto& [key,value] : data.items()) {
+            if (shaders && key=="gameShader") shader_references(value,*shaders);
+            else find_references(value,refs,shaders);
         }
-    } else if (data.is_structured()) {
-        for (const auto& value : data) {
-            find_references(value, refs);
-        }
+    } else if (data.is_array()) {
+        for (const auto& value : data) find_references(value,refs,shaders);
     }
 }
 
@@ -747,10 +766,10 @@ Inputs Sources::viewmodel(const std::string& id) const
         }
     }
 
-    std::set<std::string> refs;
+    std::set<std::string> refs, shaders;
     for (const auto& file : inputs.files) {
         if (file.name.ends_with(".json")) {
-            find_references(read_json(file.source.path), refs);
+            find_references(read_json(file.source.path), refs, &shaders);
         }
     }
     for (const auto& ref : refs) {
@@ -758,6 +777,10 @@ Inputs Sources::viewmodel(const std::string& id) const
         const auto normalized = fs::path(name).lexically_normal().generic_string();
         append(inputs, require(normalized), {},
                is_image(ref) ? std::optional{usage_for(ref)} : std::nullopt);
+    }
+    for (const auto& ref : shaders) {
+        if (auto source=resolve(dir+ref))
+            append(inputs,std::move(*source),{},is_image(ref)?std::optional{usage_for(ref)}:std::nullopt);
     }
     if ((is_sigil_2026 || is_sigil_2025) && id.ends_with("-mvp")) {
         for (const auto* tex : {"vct-2026-sigil-outline-smoke.png", "vct-2026-sigil-outline-scroll.png"}) {

@@ -2000,6 +2000,8 @@ av::ViewmodelInput DrillSession::weapon_view(double a) const
     };
     av::ViewmodelInput model;
     model.fov_horizontal = viewmodel_fov_;
+    model.ammo = gun.magazine;
+    model.magazine_size = weapon().magazineSize;
     const double seconds = std::lerp(previous_time_, fx_time(), interp);
     const auto av = round_.abilities();
     model.player_arms = agent_parts(av.agent).arms;

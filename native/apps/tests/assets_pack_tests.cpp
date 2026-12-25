@@ -90,6 +90,30 @@ struct ScopedEnv {
 
 } // namespace
 
+TEST_CASE("Game shader importer includes local bytecode and auxiliary textures without requiring optional files")
+{
+    namespace fs=std::filesystem;
+    const auto root=fs::path(AV_TEST_SCRATCH)/"game-shader-import-fixture";
+    const auto assets=root/"assets-local";
+    const auto source_dir=assets/"aim-viewmodel";
+    fs::create_directories(source_dir);
+    const ScopedEnv guard("AIMVAL_ASSETS",assets.string());
+    std::ofstream(source_dir/"fixture-shader-skin.json") << R"({"material":{"gameShader":{"ps":"fixture.ps.dxbc","textures":[{"picture":"fixture.float"},{"picture":"missing.png"},{"picture":"../ignored.bin"}]}}})";
+    std::ofstream(source_dir/"fixture-shader-skin.bin") << "mesh fixture";
+    std::ofstream(source_dir/"fixture.ps.dxbc") << "shader fixture";
+    std::ofstream(source_dir/"fixture.float") << "float fixture";
+    const av::import::Sources sources(root);
+    const auto inputs=sources.viewmodel("fixture-shader-skin");
+    const auto has=[&](std::string_view name){return std::ranges::any_of(inputs.files,[&](const auto& f){return f.name==name;});};
+    CHECK(has("aim-viewmodel/fixture.ps.dxbc"));
+    CHECK(has("aim-viewmodel/fixture.float"));
+    CHECK_FALSE(has("aim-viewmodel/missing.png"));
+    CHECK_FALSE(has("ignored.bin"));
+    const auto pack=inputs.build(inputs.key());
+    CHECK(std::ranges::any_of(pack.blobs,[](const auto& b){return b.name=="aim-viewmodel/fixture.ps.dxbc";}));
+    CHECK(std::ranges::any_of(pack.blobs,[](const auto& b){return b.name=="aim-viewmodel/fixture.float";}));
+}
+
 TEST_CASE("registry skin import plan tracks sources and Collection unlocks once pack is built")
 {
     namespace fs = std::filesystem;

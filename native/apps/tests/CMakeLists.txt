@@ -62,6 +62,7 @@ if(NOT AIMVAL_HEADLESS)
         render_air_motion_tests.cpp
         render_melee_inspect_tests.cpp
         render_stride_tests.cpp
+        game_shader_tests.cpp
         tangents_tests.cpp
         render_viewmodel_tests.cpp
         render_viewmodel_crosshair_tests.cpp

@@ -16,6 +16,8 @@
 #include "reflex_sight.hpp"
 #include "rig.hpp"
 #include "tangents.hpp"
+#include "game_shader.hpp"
+#include <glm/gtc/type_ptr.hpp>
 #include "bandit_reload.hpp"
 #include "vandal_fx.hpp"
 #include "kogitsune_sim.hpp"
@@ -196,6 +198,7 @@ struct Material {
     unsigned skin_layer{};
     bool has_normal_map{};
     bool generated_tangents{};
+    std::shared_ptr<av::render::game_shader::Material> game;
     std::array<ID3D11ShaderResourceView*, 6> textures{};
     std::array<ID3D11ShaderResourceView*, 6> valorant_textures{};
     ID3D11ShaderResourceView* arm_mask{nullptr};
@@ -793,7 +796,7 @@ Mesh mesh(ID3D11Device* device, const json& manifest, std::span<const std::byte>
         throw std::runtime_error("Invalid viewmodel mesh indices");
     }
     // Keep authored tangents and embedded effect tags exactly as supplied.
-    const auto wants_tangents = [](const Material& m) { return m.has_normal_map && !m.skin_layer; };
+    const auto wants_tangents = [](const Material& m) { return (m.has_normal_map || m.game) && !m.skin_layer; };
     const bool generate = !is_arms && tangents.empty() && std::ranges::any_of(materials, wants_tangents);
     if (generate) {
         av::render::tangents::Builder frame(positions, normals, uv);
@@ -946,7 +949,7 @@ const ViewTexture& texture_from(ID3D11Device* gpu, ViewTextures& textures,
 
 std::vector<Material> materials_from(ID3D11Device* gpu, ViewTextures& textures,
                                      const assets::Pack& source_pack, const json& spec,
-                                     const json& overrides, bool is_arms = false)
+                                     const json& overrides, bool is_arms = false, bool trusted_game_shader = false)
 {
     // port: app/site/next/js/DXHU7cEs.js:17 (Re, Be, Ge) @f74986c
     const auto optional_value = []<typename T>(const json& obj, std::string_view key,
@@ -1234,6 +1237,24 @@ std::vector<Material> materials_from(ID3D11Device* gpu, ViewTextures& textures,
         for (std::size_t slot = 0; slot < bound.size(); ++slot) {
             mat.textures[slot] = bound[slot]->legacy.Get();
             mat.valorant_textures[slot] = bound[slot]->enhanced();
+        }
+        // Compiled shaders are opt-in for trusted local packs only. CustomSkin packages remain data-only.
+        if (trusted_game_shader && !is_arms && settings.contains("gameShader")) {
+            try {
+                mat.game = av::render::game_shader::Material::load(gpu, settings.at("gameShader"),
+                    [&](const std::string& name) -> std::span<const std::byte> {
+                        return blob(source_pack, "aim-viewmodel/" + name).bytes;
+                    },
+                    [&](const std::string& name, bool srgb) {
+                        const auto member="aim-viewmodel/"+name;
+                        if (std::ranges::find(source_pack.images,member,&assets::PackedImage::name)==source_pack.images.end())
+                            throw std::runtime_error("Missing game shader picture: "+member);
+                        return texture_from(gpu, textures, source_pack, name, srgb, {255,255,255,255}).enhanced();
+                    }, {offsetof(Vertex,position), offsetof(Vertex,normal), offsetof(Vertex,uv),
+                        offsetof(Vertex,tangent), offsetof(Vertex,joints), offsetof(Vertex,weights)});
+            } catch (const std::exception& e) {
+                av::log(LogLevel::warning, "Game shader unavailable for " + mat.name + ": " + e.what());
+            }
         }
     }
     return result;
@@ -1809,6 +1830,8 @@ struct Viewmodel::Impl {
     ComPtr<ID3D11BlendState> additive_blend;
     ComPtr<ID3D11DepthStencilState> blend_depth;
     ComPtr<ID3D11DepthStencilView> depth;
+    std::unique_ptr<av::render::game_shader::Layer> game_layer;
+    bool game_layer_failed{};
     unsigned width{};
     unsigned height{};
     unsigned samples{};
@@ -3437,8 +3460,10 @@ Viewmodel::Impl::Impl(ID3D11Device* gpu, const std::filesystem::path& file,
         return texture_from(gpu, textures, pack, std::move(name), color, fallback);
     };
 
+    const auto* shader_opt_in = std::getenv("AIMVAL_GAME_SHADER");
+    const bool trusted_game_shader = !custom && shader_opt_in && std::string_view(shader_opt_in) == "1";
     const auto materials = [&](const json& spec, const json& overrides, bool is_arms = false) {
-        return materials_from(gpu, textures, pack, spec, overrides, is_arms);
+        return materials_from(gpu, textures, pack, spec, overrides, is_arms, trusted_game_shader);
     };
     const json default_material = json::array({json::object()});
     const auto& arm_spec = manifest.at("arms");
@@ -5537,6 +5562,73 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
         }
     }
     const bool arms_only = input.streaming_arms || (active_kit && !kit_aw.empty() && active_kit->launcher_only);
+    const auto by_game = [&](const Mesh& m, const Group& group) {
+        return !m.arms && !is_bladestorm && !group.material.skin_layer && bool(group.material.game);
+    };
+    bool game_active = input.valorant_lighting && !arms_only && !game_layer_failed &&
+        std::ranges::any_of(meshes, [&](const Mesh& m) {
+            return std::ranges::any_of(m.groups, [&](const Group& group) { return by_game(m, group); });
+        });
+    if (game_active) {
+        try {
+            if (!game_layer) game_layer = std::make_unique<av::render::game_shader::Layer>(device.Get());
+            game_layer->prepare(depth.Get());
+        } catch (const std::exception& e) {
+            game_active = false;
+            game_layer_failed = true;
+            av::log(LogLevel::warning, std::string("Game shader layer unavailable: ") + e.what());
+        }
+    }
+    const auto draw_game = [&] {
+        av::render::game_shader::Frame frame;
+        frame.projection = cb.projection;
+        frame.view_to_world = glm::make_mat4(cb.view_to_world.data());
+        frame.size = {float(w), float(h)};
+        frame.seconds = input.seconds;
+        frame.sun = glm::vec3(cb.sun_direction);
+        frame.sun_light = glm::vec3(cb.sun_color);
+        frame.ambient = glm::vec3(cb.sky_light);
+        frame.place = std::max(.01f, frame.ambient.x);
+        frame.mirrored = input.left_handed;
+        frame.clocks[0] = input.equip_seconds;
+        frame.clocks[1] = input.reload_seconds;
+        frame.clocks[2] = input.inspect_seconds;
+        frame.clocks[3] = input.fire_seconds;
+        frame.clocks[4] = input.magazine_size > 0 ? float(input.ammo) / float(input.magazine_size) : -1.f;
+        frame.clocks[5] = input.equip_seconds;
+        frame.clocks[6] = input.elimination_seconds;
+        frame.clocks[7] = float(input.eliminations);
+        for (std::size_t i = 0; i < std::min(gw.size(), cb.palette.size()); ++i)
+            cb.palette[i] = gun_mount * gw[i] * gun.inverse[i];
+        frame.bones = {cb.palette.data(), std::min(gw.size(), cb.palette.size())};
+        game_layer->open(context, depth.Get());
+        for (const bool transparent : {false,true}) {
+            context->OMSetDepthStencilState(model_depth(transparent), 1);
+            for (const auto& m : meshes) {
+                if (m.arms || (!show_reload_round && m.part == "reloadRound") ||
+                    (hide_spare && m.part == "magazineSpare") || (hide_magazine && m.part == "magazine")) continue;
+                const UINT stride = sizeof(Vertex), offset = 0;
+                context->IASetVertexBuffers(0, 1, m.vertices.GetAddressOf(), &stride, &offset);
+                context->IASetIndexBuffer(m.indices.Get(), DXGI_FORMAT_R16_UINT, 0);
+                for (const auto& group : m.groups) {
+                    if (!by_game(m, group) || group.material.game->transparent() != transparent) continue;
+                    group.material.game->bind(context, frame);
+                    context->DrawIndexed(group.count, group.first, 0);
+                }
+            }
+        }
+        game_layer->composite(context, target);
+        context->OMSetRenderTargets(1, &target, depth.Get());
+        context->RSSetState(raster.Get());
+        context->IASetInputLayout(layout.Get());
+        context->VSSetShader(vs.Get(), nullptr, 0);
+        context->PSSetShader(ps.Get(), nullptr, 0);
+        context->VSSetConstantBuffers(0, 1, constants.GetAddressOf());
+        context->PSSetConstantBuffers(0, 1, constants.GetAddressOf());
+        context->PSSetSamplers(0, 2, samplers.data());
+    };
+    for (int pass = 0; pass < (game_active ? 2 : 1); ++pass) {
+    if (pass) draw_game();
     for (const auto& m : meshes) {
         if (arms_only && !m.arms) {
             continue;  // raze-hands-v1: hideGun during Raze clips.
@@ -5567,6 +5659,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
                 continue;
             }
             const auto& group = active_mesh.groups[group_index];
+            if (game_active && (by_game(m,group) || group.material.transparent != (pass != 0))) continue;
             const auto layer = group.material.skin_layer;
             const auto gate = controller.mask[layer];
             if (((gate & controller.after) && !input.eliminations) ||
@@ -5600,6 +5693,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
                  (chamber_motion && player_arms_name == "chamber-player-arms")))
                 drew_selected_arms = true;
         }
+    }
     }
     if (input.streaming_arms) {
         ID3D11ShaderResourceView* clear = nullptr;
