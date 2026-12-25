@@ -255,11 +255,11 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
     for (const [k, v] of Object.entries(storage || {})) {
       if (typeof v === "string" && v.length <= BIG_VALUE) settings[k] = v;
     }
-    if (settings["aim-native-agent"] === "smonk") settings["aim-agent"] = "smonk";
+    if (["smonk", "hush"].includes(settings["aim-native-agent"])) settings["aim-agent"] = settings["aim-native-agent"];
     return settings;
   }
   // drill-locks-v1 (16 Dec 2026): a drill with rules.lockAgent plays that agent whatever the player picked.
-  const LOCK_AGENTS = new Set(["none", "jett", "neon", "chamber", "reyna", "iso", "raze", "cypher", "smonk"]);
+  const LOCK_AGENTS = new Set(["none", "jett", "neon", "chamber", "reyna", "iso", "raze", "cypher", "smonk", "hush"]);
   let lockedAgent = null;
   let missingShown = false; // install-check-v1
   function roundSettings(storage) {

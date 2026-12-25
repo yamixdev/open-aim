@@ -57,7 +57,7 @@ function mount(native) {
 test('Native Clove uses the existing portrait and stores only the native agent override', () => {
   const ui = mount(true);
   ui.window.__aimOpenAgentPicker();
-  assert.equal(ui.cards().length, 8);
+  assert.equal(ui.cards().length, 9);
   assert.equal(ui.cards()[7].children[0].src, '/local/loading/faces/clove.png');
   assert.equal(ui.key('Digit8').prevented, true);
   assert.equal(ui.values.get('aim-native-agent'), 'smonk');
@@ -105,5 +105,21 @@ test('Native desktop direct Web rounds never offer Clove from a missing or stale
   assert.equal(ui.cards().length, 7);
   ui.window.__aimNativeEngine.engine = ui.window.__aimDrillPreparation.engine;
   ui.key('Escape'); ui.window.__aimOpenAgentPicker();
-  assert.equal(ui.cards().length, 8);
+  assert.equal(ui.cards().length, 9);
+});
+
+test('Hush is an explicitly experimental native pick and never changes the Web agent', () => {
+  const ui = mount(true);
+  ui.window.__aimOpenAgentPicker();
+  assert.equal(ui.cards().length,9);
+  assert.equal(ui.cards()[8].children[0].textContent,'H');
+  assert.equal(ui.key('Digit9').prevented,true);
+  assert.equal(ui.values.get('aim-native-agent'),'hush');
+  assert.equal(ui.values.get('aim-agent'),'jett');
+  ui.key('Escape');
+  ui.window.__aimDrillPreparation={engine:{}};
+  ui.window.__aimNativeEngine={state:()=> 'web'};
+  ui.window.__aimOpenAgentPicker();
+  assert.equal(ui.cards().length,7);
+  assert.equal(ui.key('Digit9').prevented,undefined);
 });

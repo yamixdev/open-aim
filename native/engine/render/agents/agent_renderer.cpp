@@ -1430,7 +1430,7 @@ Renderer::Renderer(ID3D11Device* device, const fs::path& root)
         register_equipment("tourdeforce");
         try { data_->skins.emplace(layers); }
         catch (const std::exception& e) { av::log(LogLevel::warning, std::string("Optional 3P skins: ")+e.what()); }
-        for (const std::string id : {"jett", "neon", "chamber", "reyna", "iso", "raze", "cypher", "smonk"}) {
+        for (const std::string id : {"jett", "neon", "chamber", "reyna", "iso", "raze", "cypher", "smonk", "hush"}) {
             if (const auto file = layers.resolve("content/agents/" + id + "-local.pack"))
                 data_->local_packs.emplace(id, *file);
         }

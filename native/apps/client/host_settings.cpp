@@ -53,6 +53,8 @@ struct AgentAction {
 constexpr AgentAction agent_actions[]{
     {"jett", "cloudburst", "ability1"}, {"jett", "updraft", "ability2"},
     {"jett", "tailwind", "ability3"},   {"jett", "bladestorm", "ultimate"},
+    {"hush", "cloudburst", "ability1"}, {"hush", "updraft", "ability2"},
+    {"hush", "tailwind", "ability3"}, {"hush", "bladestorm", "ultimate"},
     {"neon", "highGear", "ability3"},
     {"chamber", "headhunter", "ability2"}, {"chamber", "tourdeforce", "ultimate"},
     {"reyna", "reynaDevour", "ability2"},  {"reyna", "reynaDismiss", "ability3"},

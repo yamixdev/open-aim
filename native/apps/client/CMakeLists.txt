@@ -1,4 +1,8 @@
 add_executable(aimval WIN32 main.cpp frame_loop.cpp host_link.cpp host_settings.cpp hang_watch.cpp)
+# The large frame loop exceeds the normal COFF section count in MSVC Debug builds.
+if(MSVC)
+    set_property(SOURCE frame_loop.cpp APPEND PROPERTY COMPILE_OPTIONS /bigobj)
+endif()
 # capture-mirror-v1: the round inside the menu window, for Discord and recorders.
 target_sources(aimval PRIVATE capture_mirror.cpp)
 # aimval-engine-rename (17 Dec 2026): the file is aimval-engine.exe; the build target stays "aimval".

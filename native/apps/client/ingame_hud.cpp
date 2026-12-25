@@ -544,8 +544,8 @@ void IngameHud::load_sprites()
     (void)load_sprite("ui/hud/frames/armor_shield_fill.png", armor_shield_fill_);
     (void)load_sprite("ui/hud/frames/healthbar.png", healthbar_);
     (void)load_sprite("ui/hud/frames/armor_icon.png", armor_icon_);
-    static constexpr std::array<const char*, 10> portrait_names{
-        "jett", "neon", "chamber", "kayo", "bot", "reyna", "iso", "raze", "cypher", "smonk"};
+    static constexpr std::array<const char*, 11> portrait_names{
+        "jett", "neon", "chamber", "kayo", "bot", "reyna", "iso", "raze", "cypher", "smonk", "hush"};
     for (std::size_t i = 0; i < portrait_names.size(); ++i) {
         if (!load_sprite(std::format("ui/hud/portraits/{}.png", portrait_names[i]),
                          portraits_[i]) && i >= 5) {
@@ -606,6 +606,10 @@ void IngameHud::load_sprites()
     (void)load_sprite("local/loading/faces/raze.png", minimap_faces_[5]);
     (void)load_sprite("local/loading/faces/cypher.png", minimap_faces_[6]);
     (void)load_sprite("local/loading/faces/smonk.png", minimap_faces_[7]);
+    (void)load_sprite("local/loading/faces/hush.png", minimap_faces_[8]);
+    static constexpr std::array<const char*,4> hush_icons{"flow","flashbulb","displacement","suspension"};
+    for (std::size_t i = 0; i < hush_icons.size(); ++i)
+        (void)load_sprite(std::format("local/hush-icons/{}.png", hush_icons[i]), ability_icons_[7][i]);
     if (!ability_icons_[1][2].view) (void)load_sprite("local/neon-icons/sprint.png", ability_icons_[1][2]);
     if (!ability_icons_[2][1].view) (void)load_sprite("local/chamber-icons/headhunter.png", ability_icons_[2][1]);
     if (!ability_icons_[2][3].view) (void)load_sprite("local/chamber-icons/tourdeforce.png", ability_icons_[2][3]);
@@ -936,6 +940,7 @@ void IngameHud::draw(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* target,
         else if (data.agent == av::sim::AgentId::iso) agent_idx = 4;
         else if (data.agent == av::sim::AgentId::raze) agent_idx = 5;
         else if (data.agent == av::sim::AgentId::cypher) agent_idx = 6;
+        else if (data.agent == av::sim::AgentId::hush) agent_idx = 7;
 
         for (int i = 0; i < 4; ++i) {
             const auto& slot = data.abilities[i];
@@ -1591,7 +1596,8 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
                 : data.agent == av::sim::AgentId::iso ? 4
                 : data.agent == av::sim::AgentId::raze ? 5
                 : data.agent == av::sim::AgentId::cypher ? 6
-                : data.agent == av::sim::AgentId::smonk ? 7 : 0;
+                : data.agent == av::sim::AgentId::smonk ? 7
+                : data.agent == av::sim::AgentId::hush ? 8 : 0;
             const Sprite* face = &minimap_faces_[static_cast<std::size_t>(face_index)];
             const auto kind = portrait_for_agent(data.agent == av::sim::AgentId::none
                                                      ? av::sim::AgentId::jett : data.agent);
@@ -1969,10 +1975,11 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
         else if (data.agent == av::sim::AgentId::iso) agent_idx = 4;
         else if (data.agent == av::sim::AgentId::raze) agent_idx = 5;
         else if (data.agent == av::sim::AgentId::cypher) agent_idx = 6;
+        else if (data.agent == av::sim::AgentId::hush) agent_idx = 7;
         if (agent_idx >= 0) {
-            static constexpr std::array<std::array<int, 4>, 7> rows{{
-                {0, 1, 2, 3}, {2, -1, -1, -1}, {1, 3, -1, -1}, {1, 2, -1, -1}, {2, -1, -1, -1}, {1, 3, -1, -1}, {0, 1, 2, -1}}};
-            static constexpr std::array<int, 7> row_len{4, 1, 2, 2, 1, 2, 3};
+            static constexpr std::array<std::array<int, 4>, 8> rows{{
+                {0, 1, 2, 3}, {2, -1, -1, -1}, {1, 3, -1, -1}, {1, 2, -1, -1}, {2, -1, -1, -1}, {1, 3, -1, -1}, {0, 1, 2, -1}, {0, 1, 2, 3}}};
+            static constexpr std::array<int, 8> row_len{4, 1, 2, 2, 1, 2, 3, 4};
             const int slots = row_len[static_cast<std::size_t>(agent_idx)];
             const float slot = 64.f * u, gap = 16.f * u;
             const float key_px = 15.f * u, key_h = key_px + 6.f * u;
@@ -2042,6 +2049,12 @@ void IngameHud::draw_web(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* targe
                         line({{27, 10}, {20, 19}, {20, 26}, {25, 21}}, true);
                         line({{12, 29}, {16, 26}, {20, 29}}, false);
                     }
+                } else if (agent_idx == 7) {
+                    // Readable, original proxy labels until a local Hush icon pack is supplied.
+                    static constexpr const char* names[]{"FLOW", "FLASH", "PULL", "LIFT"};
+                    const float px = 12.f * u;
+                    text.draw(px, {x + (slot - text.width(px,names[i])) * .5f, top + (slot - px) * .5f},
+                              icon_col, names[i], 0.f, true);
                 } else if (agent_idx == 1) {
                     // neon-hud.mjs PLACEHOLDER (no /local/neon-icons/sprint.png): the same
                     // white stroke-2 lightning polygon on a 32 viewBox.

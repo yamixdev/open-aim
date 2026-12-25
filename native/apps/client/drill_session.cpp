@@ -2124,7 +2124,7 @@ av::ViewmodelInput DrillSession::weapon_view(double a) const
     model.bladestorm_throw_index = av.bladeThrowIndex;
     model.bladestorm_burst = av.bladeBurst;
     model.hidden = !viewmodel_visible_ || av.cypherCamPossessed || (model.ability_kit.empty()
-        && (av.reynaHandsBusy || av.isoHandsBusy || av.razeHandsBusy));
+        && (av.reynaHandsBusy || av.isoHandsBusy || av.razeHandsBusy || av.hushHandsBusy));
     model.seconds = static_cast<float>(seconds);
     model.eliminations = result().kills;
     if (model.eliminations)
@@ -2830,6 +2830,14 @@ SessionPresentation DrillSession::presentation() const
         h.cypher_cam_cooldown = av.cypherCamCooldownSeconds;
         h.cypher_cam_possessed = av.cypherCamPossessed;
         h.cypher_dart_cooldown = av.cypherCamDartCooldownSeconds;
+    } else if (av.agent == av::sim::AgentId::hush) {
+        h.abilities[0] = {av.hushFlowCharges, 1, av.enabled && av.hushFlowCharges > 0, av.hushFlowActive, false, "C"};
+        h.abilities[0].progress = av.hushFlowRing;
+        for (int i = 0; i < 2; ++i)
+            h.abilities[i+1] = {av.hushDiceCharges[i], 1, av.enabled && (av.hushDiceCharges[i] > 0 || av.hushDiceOut[i]),
+                                av.hushEquipping == i+1, av.hushDiceOut[i], i == 0 ? "Q" : "E"};
+        h.abilities[3] = {av.hushUltCharges, 1, av.enabled && (av.hushUltCharges > 0 || av.hushUltSeconds > 0 || av.hushUltOut),
+                          av.hushUltOut, false, "X"};
     }
     // ability-key-labels-v1 (18 Dec 2026): show the player's own keys (Settings > Controls agent tabs).
     for (std::size_t i = 0; i < h.abilities.size(); ++i) h.abilities[i].key = ability_keys_[i];

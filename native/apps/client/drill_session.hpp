@@ -50,6 +50,8 @@ struct AgentParts {
     case AgentId::raze: return {"raze-player-arms", "raze-kit"};
     case AgentId::cypher: return {"cypher-player-arms", "cypher-kit"};
     case AgentId::smonk: return {"smonk-player-arms", ""};
+    // Optional local arms use the existing loader; unavailable packs retain stock arms.
+    case AgentId::hush: return {"hush-player-arms", ""};
     default: return {"jett-player-arms", ""};
     }
 }

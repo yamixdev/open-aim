@@ -57,7 +57,7 @@ struct AbilitySlotHud {
     bool locked{}; // iso-duel-no-abilities-v1: cannot be cast now; drawn dimmed, no lit pips
 };
 
-enum class HudPortraitKind : std::uint8_t { none, jett, neon, chamber, kayo, bot, reyna, iso, raze, cypher, smonk };
+enum class HudPortraitKind : std::uint8_t { none, jett, neon, chamber, kayo, bot, reyna, iso, raze, cypher, smonk, hush };
 
 struct HudPortrait {
     HudPortraitKind kind{HudPortraitKind::none};
@@ -75,6 +75,7 @@ struct HudPortrait {
     case av::sim::AgentId::raze: return HudPortraitKind::raze;
     case av::sim::AgentId::cypher: return HudPortraitKind::cypher;
     case av::sim::AgentId::smonk: return HudPortraitKind::smonk;
+    case av::sim::AgentId::hush: return HudPortraitKind::hush;
     case av::sim::AgentId::none: return HudPortraitKind::none;
     }
     return HudPortraitKind::none;
@@ -417,15 +418,15 @@ private:
     Sprite healthbar_;
     Sprite armor_icon_;
     // Indexed by HudPortraitKind: 0=jett, 1=neon, 2=chamber, 3=kayo, 4=bot, 5=reyna, 6=iso, 7=raze, 8=cypher.
-    std::array<Sprite, 10> portraits_;
+    std::array<Sprite, 11> portraits_;
     // web-hud-v1 minimap face (OkAdunfX.js aimFace()): 0=jett-head.png, 1..6 = faces/<agent>.png.
-    std::array<Sprite, 8> minimap_faces_;
+    std::array<Sprite, 9> minimap_faces_;
     Sprite weapon_ornament_;
     std::unordered_map<std::string, Sprite> weapon_icons_;
     // charge_segs_[count - 1][idx] for count in 1..4.
     std::array<std::array<Sprite, 4>, 4> charge_segs_;
     // Indexed by [agent: 0=jett, 1=neon, 2=chamber, 3=reyna, 4=iso, 5=raze, 6=cypher][slot: 0=C, 1=Q, 2=E, 3=X].
-    std::array<std::array<Sprite, 4>, 7> ability_icons_;
+    std::array<std::array<Sprite, 4>, 8> ability_icons_;
 
     std::string loaded_map_;
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> map_srv_;

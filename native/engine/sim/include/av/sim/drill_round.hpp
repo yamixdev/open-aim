@@ -255,6 +255,8 @@ struct FlashBlind {
 };
 
 [[nodiscard]] FlashBlind flash_blind(const FlashRules& rules, const FlashBlindInput& input);
+// Hush Flashbulb: distance and the weaker of the pitch/yaw curves.
+[[nodiscard]] double flash_blind_hush(const HushRules& rules, Vec3 eye, double yaw, double pitch, Vec3 source);
 [[nodiscard]] bool flash_counts_as_blind(const FlashRules& rules, const DrillFlash& flash);
 [[nodiscard]] Vec3 flash_arc_point(const FlashRules& rules, Vec3 origin, double yaw,
                                    bool right, double scale, double seconds);

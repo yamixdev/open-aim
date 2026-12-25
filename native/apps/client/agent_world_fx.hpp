@@ -170,6 +170,8 @@ private:
     void draw_cypher(ID3D11DeviceContext*, const float* view_projection, const av::MapCamera&,
                      double seconds, std::int64_t tick, const av::sim::AbilityState&,
                      std::span<const av::sim::DrillBot> bots);
+    void draw_hush(ID3D11DeviceContext*, const float* view_projection, const av::MapCamera&,
+                   double seconds, std::int64_t tick, const av::sim::AbilityState&);
     void draw_raze_bot(ID3D11DeviceContext*, const float* view_projection, double seconds,
                        std::int64_t tick, const RazeBotFx&);
     struct LauncherPart {

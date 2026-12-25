@@ -1362,6 +1362,8 @@ void AgentWorldFx::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView* ta
         draw_raze(context, &matrix.m[0][0], camera, seconds, tick, state);
     } else if (state.agent == av::sim::AgentId::cypher) {
         draw_cypher(context, &matrix.m[0][0], camera, seconds, tick, state, bots);
+    } else if (state.agent == av::sim::AgentId::hush) {
+        draw_hush(context, &matrix.m[0][0], camera, seconds, tick, state);
     }
     if (raze_bot) draw_raze_bot(context, &matrix.m[0][0], seconds, tick, *raze_bot);
     draw_bot_shields(context, &matrix.m[0][0], camera, seconds, bots);
@@ -2388,6 +2390,72 @@ void AgentWorldFx::draw_cypher(ID3D11DeviceContext* context, const float* vp,
     // 5. Revealed bots: drawn by the agent renderer's x-ray pass (frame_loop.cpp cypher-reveal-xray-v1).
     (void)bots;
     (void)camera;
+}
+
+// Original procedural proxy effects. The PR contains no Hush visual assets.
+void AgentWorldFx::draw_hush(ID3D11DeviceContext* context, const float* vp, const av::MapCamera& camera,
+                             double seconds, std::int64_t tick, const av::sim::AbilityState& state)
+{
+    using Die = av::sim::AbilityState::HushDiePhase;
+    using Flow = av::sim::AbilityState::HushFlowPhase;
+    using namespace DirectX;
+    const auto age = [&](std::int64_t since) { return float((tick - since) * av::sim::tick_seconds); };
+    const auto forward = av::map_forward(camera.yaw, camera.pitch);
+    const auto f = XMVectorSet(forward[0],forward[1],forward[2],0);
+    const auto r = XMVector3Normalize(XMVectorSet(std::cos(camera.yaw),0,-std::sin(camera.yaw),0));
+    XMFLOAT3 right{}, up{};
+    XMStoreFloat3(&right,r);
+    XMStoreFloat3(&up,XMVector3Normalize(XMVector3Cross(r,f)));
+    const float right_v[]{right.x,right.y,right.z}, up_v[]{up.x,up.y,up.z};
+    const float flat_x[]{1.f,0.f,0.f}, flat_z[]{0.f,0.f,1.f};
+    const auto glow = [&](av::sim::Vec3 at, float size, const float color[4], int mode, bool flat = false) {
+        context->RSSetState(no_cull_.Get());
+        context->OMSetBlendState(additive_.Get(), nullptr, UINT_MAX);
+        context->OMSetDepthStencilState(depth_read_.Get(),0);
+        bind_quad(context);
+        const float center[]{float(at.x),float(at.y),float(at.z)};
+        quad(context,vp,center,flat ? flat_x : right_v,flat ? flat_z : up_v,size,color,mode);
+    };
+    const auto orb = [&](av::sim::Vec3 at, float size, const float tint[4]) {
+        bind_mesh(context);
+        XMFLOAT4X4 m{};
+        XMStoreFloat4x4(&m,XMMatrixScaling(size,size,size)*XMMatrixTranslation(float(at.x),float(at.y),float(at.z)));
+        mesh(context,vp,&m.m[0][0],sphere_.Get(),sizeof(float)*8,sphere_index_.Get(),sphere_count_,
+             tint,11,float(seconds),1.f,1.f,nullptr,nullptr,false,true);
+    };
+    if (state.huFlow != Flow::none) {
+        const float t=std::clamp(age(state.huFlowSince)/.7f,0.f,1.f);
+        const float tint[]{1.f,.48f,.84f,.65f};
+        glow(state.huFlowAnchor,1.f+t,tint,8);
+        glow(state.huFlowAnchor-av::sim::Vec3{0,.9,0},3.2f-1.4f*t,tint,5,true);
+    }
+    for (std::size_t i=0;i<state.huDice.size();++i) {
+        const auto& die=state.huDice[i];
+        if (die.phase==Die::none) continue;
+        const float blink=.75f+.25f*std::sin(float(seconds)*16.f);
+        const float tint[]{i == 0 ? 1.f : .55f,.42f,1.f,blink};
+        const float core[]{1.f,.9f,1.f,1.f};
+        orb(die.position,.07f,core);
+        glow(die.position,die.phase==Die::windup ? .9f : .45f,tint,8);
+        if (die.phase==Die::windup) glow(die.position,.8f,tint,5);
+    }
+    if (state.huOrb) {
+        const float tint[]{1.f,.45f,.85f,.85f}, core[]{1.f,.9f,1.f,1.f};
+        orb(state.huOrb->position,.14f,core);
+        glow(state.huOrb->position,1.15f,tint,8);
+    }
+    for (std::size_t i=0;i<state.huBursts.size();++i) {
+        const auto& burst=state.huBursts[i];
+        if (burst.tick<0) continue;
+        const float duration=i==0 ? .28f : i==1 ? .5f : 4.f;
+        const float t=age(burst.tick)/duration;
+        if (t<0 || t>=1) continue;
+        const float tint[]{i==0 ? 1.f : .7f,.36f,1.f,.65f*(1.f-t)};
+        const float radius=i==0 ? 1.5f+3.f*t : i==1 ? 11.5f*(1.f-t) : 14.f*std::min(1.f,t*16.f);
+        glow(burst.position,std::max(.15f,radius),tint,5,i!=0);
+        glow(burst.position,1.4f,tint,8);
+    }
+    bind_mesh(context);
 }
 
 void AgentWorldFx::draw_raze_bot(ID3D11DeviceContext* context, const float* vp, double seconds,

@@ -30,7 +30,9 @@
       kit: [["cypherTrapwire", "Trapwire"], ["cypherCage", "Cyber Cage"], ["cypherSpycam", "Spycam"]] },
   ];
   const nativeAgents = [...AGENTS, { id: "smonk", name: "Clove", role: "Controller",
-    face: "/local/loading/faces/clove.png", kit: [] }];
+    face: "/local/loading/faces/clove.png", kit: [] },
+    { id: "hush", name: "Hush", role: "Experimental native kit", face: null,
+      kit: [["cloudburst", "Flow"], ["updraft", "Flashbulb"], ["tailwind", "Displacement"], ["bladestorm", "Suspension"]] }];
   const roster = () => {
     try {
       return window.__aimDesktop?.native && localStorage.getItem("aim-3d-engine-v1") === "native" &&
@@ -41,7 +43,8 @@
   const read = () => {
     try {
       const agents = roster();
-      if (agents === nativeAgents && localStorage.getItem("aim-native-agent") === "smonk") return "smonk";
+      const native = localStorage.getItem("aim-native-agent");
+      if (agents === nativeAgents && (native === "smonk" || native === "hush")) return native;
       const v = localStorage.getItem("aim-agent");
       return AGENTS.some(a => a.id === v) ? v : "jett";
     } catch { return "jett"; }
@@ -81,6 +84,7 @@
   .aim-agent-pick.native-roster .ap-list { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .aim-agent-pick.native-roster .ap-card { grid-template-columns: 56px minmax(0, 1fr); gap: 10px; }
   .aim-agent-pick.native-roster .ap-face { width: 56px; height: 56px; }
+  .aim-agent-pick .ap-placeholder { display:grid;place-items:center;background:#301c35;border:1px solid #aa80b8;color:#f2d8fa;font-weight:700;font-size:26px;box-sizing:border-box; }
   .aim-agent-pick.native-roster .ap-badge { position: static; grid-column: 2; justify-self: start; }
   @media (max-width: 1000px) { .aim-agent-pick.native-roster .ap-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 560px) { .aim-agent-pick.native-roster .ap-list { grid-template-columns: 1fr; } }
@@ -125,7 +129,8 @@
     agents.forEach((a, i) => {
       const card = el("button", "ap-card" + (a.id === now ? " is-on" : "") + (i === focus ? " is-focus" : ""));
       card.type = "button";
-      const face = el("img", "ap-face"); face.src = a.face; face.alt = ""; face.draggable = false;
+      const face = a.face ? el("img", "ap-face") : el("span", "ap-face ap-placeholder", "H");
+      if (a.face) { face.src = a.face; face.alt = ""; face.draggable = false; }
       const body = el("div");
       const name = el("div", "ap-name"); name.append(el("span", "ap-key", String(i + 1)), el("span", "", a.name));
       const kit = el("div", "ap-kit");
@@ -162,7 +167,7 @@
     const agent = roster().find((a) => a.id === id);
     if (!agent || id === read()) return;
     try {
-      if (id === "smonk") localStorage.setItem("aim-native-agent", id);
+      if (id === "smonk" || id === "hush") localStorage.setItem("aim-native-agent", id);
       else {
         if (roster() === nativeAgents) localStorage.removeItem("aim-native-agent");
         localStorage.setItem("aim-agent", id);
@@ -197,7 +202,7 @@
     }
     const agents = roster(), n = agents.length;
     focus = Math.max(0, Math.min(focus, n - 1));
-    const slot = /^(?:Digit|Numpad)([1-8])$/.exec(code);
+    const slot = /^(?:Digit|Numpad)([1-9])$/.exec(code);
     let used = true;
     if (pickerKeys().includes(code) || code === "Escape") close();
     else if (slot && Number(slot[1]) <= n) pick(agents[Number(slot[1]) - 1].id);
@@ -208,7 +213,7 @@
     if (used) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
   window.addEventListener("keyup", (e) => {
-    if ([...pickerKeys(), "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Numpad1", "Numpad2", "Numpad3", "Numpad4", "Numpad5", "Numpad6", "Numpad7", ...(roster() === nativeAgents ? ["Digit8", "Numpad8"] : [])].includes(e.code) && (isOpen() || pickerKeys().includes(e.code)) && !typing()) e.stopImmediatePropagation();
+    if ([...pickerKeys(), "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Numpad1", "Numpad2", "Numpad3", "Numpad4", "Numpad5", "Numpad6", "Numpad7", ...(roster() === nativeAgents ? ["Digit8", "Numpad8", "Digit9", "Numpad9"] : [])].includes(e.code) && (isOpen() || pickerKeys().includes(e.code)) && !typing()) e.stopImmediatePropagation();
   }, true);
   // Leaving the round closes it.
   document.addEventListener("pointerlockchange", () => { if (!document.pointerLockElement && isOpen() && !document.querySelector('[class*="al-pause"]')) close(); });
