@@ -87,6 +87,7 @@ struct ViewmodelInput {
     bool kayo_arms_enabled{true};
     // agent-kits-v1: hide gun while Reyna/Iso/Raze ability hands are busy.
     bool hidden{false};
+    bool hidden_without_kit{}; // Busy hands with an absent or incomplete optional kit.
     bool streaming_arms{}; // Neutral hands while a different gun is still being prepared.
     // agent-kits-v1: 1P ability arm clips (reyna-kit, iso-kit, raze-kit).
     std::string ability_kit;

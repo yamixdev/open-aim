@@ -341,6 +341,13 @@ void DrillAudio::play_ability(unsigned group, float gain, unsigned variant,
                               double offset_seconds)
 {
     const auto path = av::audio::ability_clip(av::audio::ability_cues[group], variant);
+    play_ability_file(path, gain, voice, loop, spatial, spatial_cue, offset_seconds);
+}
+
+void DrillAudio::play_ability_file(const std::string& path, float gain, av::audio::VoiceGroup voice,
+                                   bool loop, const AbilitySpatial* spatial, av::audio::Cue spatial_cue,
+                                   double offset_seconds)
+{
     ++ability_requested[path];
     if (spatial && !spatial->cloudLocal) ++remote_ability_requested[path];
     av::audio::SpatialMix mix{1.f, 1.f};
@@ -607,6 +614,24 @@ void DrillAudio::step_abilities(AbilityTracker& tracker, const av::sim::AbilityS
             } else if (event.reason == "trapwire_pickup" || event.reason == "camera_pickup") {
                 play_ability(53, .35f, 0, oneshot_group, false, spatial, Cue::step);
             }
+        }
+    } else if (state.enabled && state.agent == AgentId::hush) {
+        struct CueFile { std::string_view reason, stem; };
+        static constexpr CueFile files[]{
+            {"flow", "flow-windup"}, {"flowDash", "flow-dash"},
+            {"diceEquip", "dice-equip"}, {"diceThrow", "dice-throw"},
+            {"diceHold", "dice-hold"}, {"diceRedirect", "dice-redirect"},
+            {"flashWindup", "flash-windup"}, {"flashPop", "flash-pop"},
+            {"pullWindup", "pull-windup"}, {"pullPop", "pull-pop"},
+            {"suspensionEquip", "suspension-equip"}, {"suspensionFire", "suspension-fire"},
+            {"suspensionPop", "suspension-pop"}};
+        for (const auto& event : events) {
+            if (event.type == AbilityEventType::rejected || event.type == AbilityEventType::end) continue;
+            const auto it = std::ranges::find(files, event.reason, &CueFile::reason);
+            if (it == std::end(files)) continue;
+            std::string file = "aim-audio/hush/" + std::string(it->stem);
+            if (it->stem.starts_with("dice-")) file += event.slot == AbilitySlot::e ? "-e" : "-q";
+            play_ability_file(file + ".wav", .42f, oneshot_group, false, spatial, Cue::step, 0);
         }
     } else if (tracker.sprinting || tracker.sliding || tracker.reyna_devour_loop
                || tracker.reyna_dismiss_loop || tracker.iso_aura_loop) {

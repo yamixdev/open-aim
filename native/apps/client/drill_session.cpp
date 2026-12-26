@@ -2001,6 +2001,43 @@ void set_viewmodel_fire(av::ViewmodelInput& view, const WeaponState& previous,
         : rate > 0 ? static_cast<float>(1.0 / rate) : 0.f;
 }
 
+void set_hush_hands(av::ViewmodelInput& model, const av::sim::AbilityState& state,
+                    double seconds, bool busy)
+{
+    using Act = av::sim::AbilityState::HushAct;
+    const auto since = [&](std::int64_t tick) { return seconds - tick * av::sim::tick_seconds; };
+    model.hidden_without_kit = busy;
+    const auto show = [&](const char* kit, const char* clip, double age, bool blend_in = true) {
+        const double released = busy ? 0. : since(state.huHandsFreeTick);
+        // Interpolation can put the camera a tick behind the cast.
+        if (age < -2 * av::sim::tick_seconds || released >= .15) return;
+        age = std::max(0., age);
+        model.ability_kit = kit;
+        model.ability_clip = clip;
+        model.ability_clip_time = static_cast<float>(age);
+        model.ability_clip_weight = static_cast<float>(
+            std::clamp(std::min(blend_in ? age / .08 : 1., 1. - released / .15), .01, 1.));
+    };
+    if (state.huEquip == 3) {
+        show("hush-kit", "ultEquip", since(state.huEquipAt));
+    } else if (state.huEquip != 0) {
+        show(state.huEquip == 1 ? "hush-q-kit" : "hush-e-kit", "diceEquip", since(state.huEquipAt));
+    } else {
+        const double age = since(state.huActAt);
+        const auto* dice = state.huActDie == 0 ? "hush-q-kit" : "hush-e-kit";
+        switch (state.huAct) {
+        case Act::flow: show("hush-kit", "flow", age); break;
+        case Act::dash: show("hush-kit", "flowDash", age); break;
+        case Act::toss: show(dice, "diceThrow", age, false); break;
+        case Act::hold: show(dice, "diceHold", age, false); break;
+        case Act::redirect: show(dice, "diceRedirect", age); break;
+        case Act::fire: show("hush-kit", "ultFire", age, false); break;
+        case Act::pop: show("hush-kit", "ultPop", age, false); break;
+        case Act::none: break;
+        }
+    }
+}
+
 av::ViewmodelInput DrillSession::weapon_view() const
 {
     return weapon_view(alpha());
@@ -2139,6 +2176,8 @@ av::ViewmodelInput DrillSession::weapon_view(double a) const
                 else (void)play_once(av.cypherCageThrowAt, "cageThrow", 0.50052, 0.55);
             }
         }
+    } else if (av.agent == av::sim::AgentId::hush) {
+        set_hush_hands(model, round_.ability_state(), seconds, av.hushHandsBusy);
     }
     model.bladestorm_knives = av.blades;
     model.bladestorm_throw_index = av.bladeThrowIndex;

@@ -2398,6 +2398,7 @@ std::shared_ptr<const Viewmodel::Impl::AgentKit> Viewmodel::Impl::load_agent_kit
                     });
                 }
             }
+            if (key.starts_with("hush-") && mem_pack.images.empty()) continue;
             auto loaded = std::make_shared<AgentKit>();
             loaded->device = device;
             loaded->rig = read_rig(spec.at("skeleton"));
@@ -5346,7 +5347,7 @@ void Viewmodel::Impl::draw(ID3D11DeviceContext* context, ID3D11RenderTargetView*
     }
     const auto pose = std::move(*prepared_);
     prepared_.reset();
-    if (input.hidden) {
+    if (input.hidden || (input.hidden_without_kit && !pose.active_kit)) {
         return;
     }
     const auto& aw = pose.aw;
@@ -6436,6 +6437,10 @@ void Viewmodel::preload_agent(std::string_view player_arms, std::string_view abi
     }
     if (!ability_kit.empty()) {
         (void)impl_->load_agent_kit(ability_kit);
+        if (ability_kit == "hush-kit") {
+            (void)impl_->load_agent_kit("hush-q-kit");
+            (void)impl_->load_agent_kit("hush-e-kit");
+        }
     }
 }
 

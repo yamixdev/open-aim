@@ -51,7 +51,7 @@ struct AgentParts {
     case AgentId::cypher: return {"cypher-player-arms", "cypher-kit"};
     case AgentId::smonk: return {"smonk-player-arms", ""};
     // Optional local arms use the existing loader; unavailable packs retain stock arms.
-    case AgentId::hush: return {"hush-player-arms", ""};
+    case AgentId::hush: return {"hush-player-arms", "hush-kit"};
     default: return {"jett-player-arms", ""};
     }
 }
@@ -70,6 +70,9 @@ struct DrillSkin {
 
 [[nodiscard]] DrillSkin select_drill_skin(const std::filesystem::path& root,
     const std::wstring& weapon, const std::wstring& selected);
+
+void set_hush_hands(av::ViewmodelInput& model, const av::sim::AbilityState& state,
+                    double seconds, bool busy);
 
 void set_viewmodel_fire(av::ViewmodelInput& view, const av::sim::WeaponState& previous,
                        const av::sim::WeaponState& current, double alpha,

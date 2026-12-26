@@ -2260,3 +2260,31 @@ TEST_CASE("Pause timer holds the round open and its recording plays back the sam
     CHECK(watched.result().score == session.result().score);
     fs::remove_all(dir);
 }
+
+TEST_CASE("Hush hands select the equipped die and release the gun even without kit files")
+{
+    AbilityState state{};
+    state.huEquip = 2;
+    state.huEquipAt = 10;
+    av::ViewmodelInput equip;
+    set_hush_hands(equip, state, 9 * tick_seconds, true);
+    CHECK(equip.ability_kit == "hush-e-kit");
+    CHECK(equip.ability_clip == "diceEquip");
+    CHECK(equip.ability_clip_time == 0.f);
+    CHECK(equip.hidden_without_kit);
+    state.huEquip = 0;
+    state.huAct = AbilityState::HushAct::toss;
+    state.huActAt = 15;
+    state.huHandsFreeTick = 25;
+    state.huActDie = 0;
+    av::ViewmodelInput cast;
+    set_hush_hands(cast, state, 25 * tick_seconds + .075, false);
+    CHECK(cast.ability_kit == "hush-q-kit");
+    CHECK(cast.ability_clip == "diceThrow");
+    CHECK(cast.ability_clip_weight == doctest::Approx(.5));
+    CHECK_FALSE(cast.hidden_without_kit);
+    av::ViewmodelInput released;
+    set_hush_hands(released, state, 25 * tick_seconds + .2, false);
+    CHECK(released.ability_kit.empty());
+    CHECK_FALSE(released.hidden_without_kit);
+}

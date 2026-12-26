@@ -94,6 +94,8 @@ private:
         bool occluded;
         bool cloudLocal = false;
     };
+    void play_ability_file(const std::string& path, float gain, av::audio::VoiceGroup voice, bool loop,
+                           const AbilitySpatial* spatial, av::audio::Cue spatial_cue, double offset_seconds);
     void play_ability(unsigned group, float gain, unsigned variant = 0,
                       av::audio::VoiceGroup voice = av::audio::VoiceGroup::general, bool loop = false,
                       const AbilitySpatial* spatial = nullptr,
