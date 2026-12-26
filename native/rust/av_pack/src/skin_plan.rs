@@ -15,6 +15,8 @@ pub struct ValidatedSkinFamily {
     pub weapon: String,
     pub name: String,
     pub variants: Vec<String>,
+    #[serde(default, rename = "packOnly")]
+    pub pack_only: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,6 +36,8 @@ struct RawSkinEntry {
     #[serde(default)]
     name: Option<String>,
     variants: Vec<serde_json::Value>,
+    #[serde(default, rename = "packOnly")]
+    pack_only: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -98,6 +102,7 @@ pub fn validate_registry_json(bytes: &[u8]) -> Result<ValidatedSkinPlan, SkinPla
                 family: entry.family,
                 weapon: entry.weapon,
                 name: entry.name.unwrap_or_default(),
+                pack_only: entry.pack_only,
                 variants,
             });
         }

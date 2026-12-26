@@ -555,3 +555,12 @@ TEST_CASE("Kill banner look fallback and most specific family remain stable")
     CHECK(table.family("phantom")=="default");
     CHECK(table.family("unavailable-skin")=="default");
 }
+
+TEST_CASE("Pack-only banner mappings follow the variant without taking over legacy prefixes")
+{
+    const auto table = aimval::kill_banner_looks::load(AV_TEST_SOURCE_ROOT);
+    CHECK(table.family("popmonz-phantom-orange") == "gachapon-v3");
+    CHECK(table.family("popmonz-sheriff-purple") == "gachapon-v3");
+    CHECK(table.family("popmonz-sheriff-standard") == "gachapon");
+    CHECK(table.family("popmonz-sheriff-unregistered") == table.fallback);
+}

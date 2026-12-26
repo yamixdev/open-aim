@@ -85,7 +85,8 @@ SkinImportPlan plan_registry_skins(const fs::path& data_root, const fs::path& pa
             const auto id = id_val.get<std::string>();
             const bool pack_exists =
                 fs::is_regular_file(pack_root / "viewmodels" / (id + ".pack"), ec);
-            const bool sources_available = has_viewmodel_sources(layers, id);
+            // Prebuilt shader packs contain data the loose model importer cannot recreate.
+            const bool sources_available = !entry.value("packOnly", false) && has_viewmodel_sources(layers, id);
             if (pack_exists) {
                 ++plan.ready_variants;
             } else if (sources_available) {

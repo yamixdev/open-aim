@@ -24,6 +24,7 @@ struct Skin {
     float fire_gain, kill_gain;
     unsigned variants = 1;
     std::string_view kill_directory = {};
+    std::string_view fire_extension = ".wav";
 };
 
 // Upstream app/local-customization.js:31-73,91-157 @ f74986c.
@@ -140,21 +141,32 @@ bool matches(std::string_view weapon, std::string_view id, std::string_view skin
     return skin_id.ends_with('-') || id[skin_id.size()] == '-';
 }
 
-std::optional<Skin> find_skin(const std::vector<LocalSkin>& local, std::string_view weapon,
-                              std::string_view id)
+const LocalSkin* find_local(const std::vector<LocalSkin>& local, std::string_view weapon,
+                            std::string_view id)
 {
-    for (const auto& skin : skins) {
-        if (matches(weapon, id, skin.weapon, skin.id)) {
-            return skin;
-        }
-    }
+    const LocalSkin* prefix = nullptr;
     for (const auto& skin : local) {
-        if (matches(weapon, id, skin.weapon, skin.id)) {
-            return Skin{skin.weapon, skin.id, skin.directory, skin.fire, skin.kill_extension,
-                        skin.fire_gain, skin.kill_gain, skin.variants};
+        if (skin.weapon != weapon) continue;
+        if (!skin.ids.empty()) {
+            if (std::ranges::find(skin.ids, id) != skin.ids.end()) return &skin;
+        } else if (!prefix && matches(weapon, id, skin.weapon, skin.id)) {
+            prefix = &skin;
         }
     }
-    return std::nullopt;
+    return prefix;
+}
+
+std::optional<Skin> find_skin(const LocalSkin* local, std::string_view weapon, std::string_view id)
+{
+    // An exact installed variant must beat a legacy prefix such as kuronami-vandal-.
+    if (!local || local->ids.empty()) {
+        for (const auto& skin : skins) {
+            if (matches(weapon, id, skin.weapon, skin.id)) return skin;
+        }
+    }
+    if (!local) return std::nullopt;
+    return Skin{local->weapon, local->id, local->directory, local->fire, local->kill_extension,
+                local->fire_gain, local->kill_gain, local->variants, {}, local->fire_extension};
 }
 
 std::string media(const Skin& skin, const std::string& name)
@@ -167,24 +179,13 @@ std::string media(const LocalSkin& skin, const std::string& name)
     return "media/" + skin.directory + "/" + name;
 }
 
-const LocalSkin* find_local(const std::vector<LocalSkin>& local, std::string_view weapon,
-                            std::string_view id)
-{
-    for (const auto& skin : local) {
-        if (matches(weapon, id, skin.weapon, skin.id)) {
-            return &skin;
-        }
-    }
-    return nullptr;
-}
-
 std::string fire_path(const Skin& skin, unsigned variant)
 {
     auto name = std::string(skin.fire);
     if (skin.variants > 1) {
         name += std::to_string(variant + 1);
     }
-    return media(skin, name + ".wav");
+    return media(skin, name + std::string(skin.fire_extension));
 }
 
 std::string kill_path(const Skin& skin, unsigned variant)
@@ -663,25 +664,32 @@ void Bank::add_stock_audio(const nlohmann::json& manifest)
 
 void Bank::add_local_skins(const nlohmann::json& registry)
 {
-    for (const auto& entry : registry.value("skins", nlohmann::json::array())) {
-        if (!entry.contains("audio")) {
-            continue;
-        }
-        const auto& audio = entry.at("audio");
+    const auto add = [&](const nlohmann::json& entry, const nlohmann::json& sound) {
+        const auto& audio = sound.at("audio");
         LocalSkin skin;
         skin.weapon = entry.at("weapon").get<std::string>();
         skin.id = entry.at("family").get<std::string>() + "-";
-        skin.directory = entry.value("media", entry.at("family").get<std::string>());
+        skin.directory = sound.value("media", entry.at("family").get<std::string>());
         skin.fire = audio.value("fire", std::string("fire"));
+        skin.fire_extension = audio.value("fireExtension", std::string(".wav"));
+        if (skin.fire_extension != ".wav" && skin.fire_extension != ".flac") return;
+        if (entry.value("packOnly", false)) {
+            if (&entry == &sound) {
+                for (const auto& variant : entry.at("variants")) skin.ids.push_back(variant.at("id").get<std::string>());
+            } else {
+                skin.ids = sound.at("ids").get<std::vector<std::string>>();
+            }
+            if (skin.ids.empty()) return;
+        }
         skin.kill_extension = audio.value("killExtension", std::string(".mp3"));
         skin.fire_gain = audio.value("fireGain", 1.f);
         skin.kill_gain = audio.value("killGain", .65f);
         skin.variants = std::max(1u, audio.value("fireVariants", 1u));
         const Skin view{skin.weapon, skin.id, skin.directory, skin.fire, skin.kill_extension,
-                        skin.fire_gain, skin.kill_gain, skin.variants};
+                        skin.fire_gain, skin.kill_gain, skin.variants, {}, skin.fire_extension};
         bool complete = true;
         for (unsigned i = 0; i < view.variants; ++i) {
-            complete &= resolve(fire_path(view, i)).has_value();
+            if (!resolve(fire_path(view, i))) return;
         }
         for (unsigned i = 0; i < 5; ++i) {
             complete &= resolve(kill_path(view, i)).has_value();
@@ -730,6 +738,14 @@ void Bank::add_local_skins(const nlohmann::json& registry)
         if (complete) {
             local_skins_.push_back(std::move(skin));
         }
+    };
+    for (const auto& entry : registry.value("skins", nlohmann::json::array())) {
+        if (!entry.contains("audio")) continue;
+        // A complete color override wins. Missing media falls through to the family.
+        if (entry.value("packOnly", false)) {
+            for (const auto& color : entry.value("colorSounds", nlohmann::json::array())) add(entry, color);
+        }
+        add(entry, entry);
     }
 }
 
@@ -803,7 +819,7 @@ std::vector<std::string> Bank::references() const
     std::vector<Skin> all(std::begin(skins), std::end(skins));
     for (const auto& skin : local_skins_) {
         all.push_back({skin.weapon, skin.id, skin.directory, skin.fire, skin.kill_extension,
-                       skin.fire_gain, skin.kill_gain, skin.variants});
+                       skin.fire_gain, skin.kill_gain, skin.variants, {}, skin.fire_extension});
     }
     for (const auto& skin : all) {
         if (!skin.fire.empty()) {
@@ -1367,8 +1383,8 @@ bool Bank::play(Mixer& mixer, Cue cue, std::string_view weapon, std::string_view
             }
         }
     }
-    auto selected = find_skin(local_skins_, weapon, skin);
     const auto* local = find_local(local_skins_, weapon, skin);
+    auto selected = find_skin(local, weapon, skin);
     if (feedback) {
         // Upstream app/site/aim-audio/hit-feedback.mjs:2-6,47-55 @ f74986c.
         const bool head = cue == Cue::head;

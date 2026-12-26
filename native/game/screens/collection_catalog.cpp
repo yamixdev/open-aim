@@ -1,6 +1,7 @@
 #include "collection_catalog.hpp"
 
 #include "av/core/file_layers.hpp"
+#include "av/assets/material_cache.hpp"
 #include "av/core/custom_skins.hpp"
 #include "av/core/json.hpp"
 
@@ -12,19 +13,24 @@ namespace aimval {
 namespace fs = std::filesystem;
 namespace {
 
-bool has_viewmodel_pack(const fs::path& data_root, std::string_view skin_id)
+bool has_viewmodel_pack(const fs::path& data_root, std::string_view skin_id, bool check_header = false)
 {
-    if (skin_id.empty()) {
+    if (skin_id.empty() || skin_id.size() > 64 ||
+        skin_id.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-") != skin_id.npos) {
         return false;
     }
+    const auto valid = [check_header](const fs::path& path) {
+        namespace cache = av::assets::material_cache;
+        return !check_header || cache::source_identity(path, cache::Usage::viewmodel).has_value();
+    };
     const fs::path file = fs::path("viewmodels") / (std::string(skin_id) + ".pack");
     for (auto dir = data_root; !dir.empty(); dir = dir.parent_path()) {
         std::error_code ec;
         if (fs::is_regular_file(av::pack_root(dir) / file, ec)) {
-            return true;
+            return valid(av::pack_root(dir) / file);
         }
-        if (av::FileLayers::from_content(dir).resolve(fs::path("content") / file)) {
-            return true;
+        if (const auto path = av::FileLayers::from_content(dir).resolve(fs::path("content") / file)) {
+            return valid(*path);
         }
         if (dir == dir.root_path()) {
             break;
@@ -199,6 +205,7 @@ CollectionCatalog CollectionCatalog::load(const fs::path& data_root)
     }
     catalog.weapons.push_back(std::move(melee));
 
+    // A stock-only installation keeps the original weapon list.
     // Merge local / VFX registry skins from data/skins/registry.json (e.g. Prelude to Chaos Vandal).
     std::error_code ec;
     const auto registry_path = data_root / "skins" / "registry.json";
@@ -214,10 +221,16 @@ CollectionCatalog CollectionCatalog::load(const fs::path& data_root)
                         !entry["variants"].is_array()) {
                         continue;
                     }
+                    const bool pack_only = entry.value("packOnly", false);
                     auto it = std::ranges::find(catalog.weapons, weapon_id, &WeaponCollection::id);
-                    if (it == catalog.weapons.end()) {
-                        continue;
+                    if (it == catalog.weapons.end() && weapon_id == "warden" &&
+                        std::ranges::any_of(entry["variants"], [&](const auto& variant) {
+                            return has_viewmodel_pack(data_root, variant.value("id", ""), pack_only);
+                        })) {
+                        make_weapon("warden", "Warden", "default", {{"default", "Warden"}});
+                        it = std::prev(catalog.weapons.end());
                     }
+                    if (it == catalog.weapons.end()) continue;
                     for (const auto& variant : entry["variants"]) {
                         const std::string id = variant.value("id", "");
                         if (id.empty()) {
@@ -226,7 +239,7 @@ CollectionCatalog CollectionCatalog::load(const fs::path& data_root)
                         if (std::ranges::any_of(it->skins, [&](const SkinItem& s) { return s.id == id; })) {
                             continue;
                         }
-                        if (!has_viewmodel_pack(data_root, id)) {
+                        if (!has_viewmodel_pack(data_root, id, pack_only)) {
                             continue;
                         }
                         SkinItem item;
@@ -235,7 +248,7 @@ CollectionCatalog CollectionCatalog::load(const fs::path& data_root)
                         item.family = family;
                         item.variant = variant.value("label", "");
                         item.swatch = variant.value("swatch", "");
-                        item.local_vfx = true;
+                        item.local_vfx = entry.contains("vfx");
                         add_skin(*it, std::move(item));
                     }
                 }

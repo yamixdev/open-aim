@@ -407,6 +407,8 @@ function register({ app, ipcMain, getWindow, itemFor, shuffleFor, appId }) {
     skinsChanged() {
       if (engine && !inRound) stop("Collection changed");
     },
+    skinVariants: site => available() ? require("./skin-level-catalog.js").installedVariants(path.dirname(EXE),
+      [path.join(NATIVE_ROOT,"assets-local/content"),process.env.AIMVAL_CONTENT],site) : [],
     skinLevels: () => available() ? require("./skin-level-catalog.js").installed(NATIVE_ROOT, path.dirname(EXE),
       [process.env.AIMVAL_ASSETS, process.env.AIMVAL_PACK_ROOT, process.env.AIMVAL_CONTENT]) : [],
     runDir: RUN_DIR,

@@ -1,4 +1,5 @@
 #include "av/assets/pack.hpp"
+#include "av/core/json.hpp"
 #include "../import/skin_plan.hpp"
 #include "../import/sources.hpp"
 #include "collection_catalog.hpp"
@@ -173,7 +174,14 @@ TEST_CASE("registry skin import plan tracks sources and Collection unlocks once 
     const auto pack_path = packs_dir / "viewmodels" / "test-skin-standard.pack";
     av::assets::write_pack(pack_path, inputs.build(inputs.key()));
 
+    auto registry = av::read_json(data_dir / "skins" / "registry.json");
+    registry["skins"][0]["packOnly"] = true;
+    std::ofstream(data_dir / "skins" / "registry.json") << registry.dump();
     const auto built_plan = av::import::plan_registry_skins(root, packs_dir);
+    REQUIRE_FALSE(built_plan.families.empty());
+    REQUIRE_FALSE(built_plan.families.front().variants.empty());
+    CHECK_FALSE(built_plan.families.front().variants.front().sources_available);
+    std::ofstream(packs_dir / "viewmodels/test-skin-blue.pack") << "truncated";
     CHECK(built_plan.ready_variants == 1);
     CHECK(built_plan.buildable_variants == 0);
     CHECK(built_plan.missing_source_variants == 1);

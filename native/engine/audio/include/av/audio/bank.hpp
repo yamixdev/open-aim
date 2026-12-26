@@ -80,6 +80,8 @@ struct LocalSkin {
     std::string directory;    // media/<directory>/
     std::string fire;         // fire file stem, numbered 1..variants when variants > 1
     std::string kill_extension;
+    std::string fire_extension = ".wav";
+    std::vector<std::string> ids; // Explicit pack-only variants, otherwise match the legacy prefix.
     float fire_gain = 1;
     float kill_gain = .65f;
     unsigned variants = 1;

@@ -83,12 +83,12 @@ inline void add_registry(Table& table, const nlohmann::json& registry)
     for (const auto& entry : registry.value("skins", nlohmann::json::array())) {
         const auto family = entry.value("family", std::string{});
         const auto banner = entry.value("killBanner", std::string{});
-        if (!family.empty() && valid_banner_id(banner)) {
+        if (!entry.value("packOnly", false) && !family.empty() && valid_banner_id(banner)) {
             table.skins.emplace_back(family, banner);
         }
         for (const auto& variant : entry.value("variants", nlohmann::json::array())) {
             const auto id = variant.value("id", std::string{});
-            const auto own = variant.value("killBanner", std::string{});
+            const auto own = variant.value("killBanner", entry.value("packOnly", false) ? banner : std::string{});
             if (!id.empty() && valid_banner_id(own)) {
                 table.variants.emplace_back(id, own);
             }

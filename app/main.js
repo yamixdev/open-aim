@@ -1076,6 +1076,10 @@ async function handle(req, res) {
     sendJson(req, res, payload);
     return;
   }
+  if (requested === "/api/local/native-variants") {
+    sendJson(req,res,nativeRoundApi?.skinVariants(MODS) || []);
+    return;
+  }
   if (requested === "/api/local/native-levels") {
     sendJson(req,res,nativeRoundApi?.skinLevels() || []);
     return;

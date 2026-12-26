@@ -388,3 +388,24 @@ TEST_CASE("The Prelude to Chaos sounds resolve and decode when the assets layer 
     CHECK(bank.play(mixer, av::audio::Cue::equip, "vandal", "primordium-vandal") ==
           bank.resolve("media/primordium-vandal/equip.wav").has_value());
 }
+
+TEST_CASE("Pack-only skins resolve FLAC gunfire and prefer a complete color bank")
+{
+    Sandbox sandbox(R"({"skins":[{
+        "family":"local-test","weapon":"vandal","media":"local-test-media","packOnly":true,
+        "audio":{"fireExtension":".flac","killExtension":".flac"},
+        "variants":[{"id":"local-test-red"},{"id":"local-test-blue"}],
+        "colorSounds":[{"ids":["local-test-red"],"media":"local-test-media/red",
+                        "audio":{"fireExtension":".flac","killExtension":".flac"}}]
+    }]})");
+    const auto media = sandbox.media_dir();
+    for (const auto& dir : {media, media / "red"}) {
+        touch(dir / "fire.flac");
+        for (int i = 1; i <= 5; ++i) touch(dir / ("kill" + std::to_string(i) + ".flac"));
+    }
+    const av::audio::Bank bank(sandbox.root);
+    REQUIRE(bank.local_skins().size() == 2);
+    CHECK(bank.local_skins()[0].ids == std::vector<std::string>{"local-test-red"});
+    CHECK(references(bank, "media/local-test-media/red/fire.flac"));
+    CHECK(references(bank, "media/local-test-media/fire.flac"));
+}

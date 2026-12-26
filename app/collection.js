@@ -198,12 +198,24 @@
     try{localStorage.setItem("es-skin-levels",JSON.stringify(levels));}catch{}
     render();
   }
-  async function refreshLevels() {
-    try{
-      nativeLevels=nativeCollection()?await fetch("/api/local/native-levels").then(r=>r.json()):[];
-      if(!Array.isArray(nativeLevels))nativeLevels=[];
-    }catch{nativeLevels=[];}
-    if(page&&!pauseDialog)render();
+  let nativeVariants = [];
+  async function refreshNativeCatalog() {
+    const currentPage = page;
+    const read = async url => {
+      try {
+        const value = await fetch(url).then(r => r.json());
+        if (Array.isArray(value)) return value;
+      } catch {}
+      return [];
+    };
+    const [levels, variants] = await Promise.all([
+      read("/api/local/native-levels"), read("/api/local/native-variants")
+    ]);
+    if (!page || page !== currentPage || !nativeCollection()) return;
+    nativeLevels = levels;
+    nativeVariants = variants;
+    setInstalled(window.__aimFolderSkins || []);
+    render();
   }
 
   let observer;
@@ -214,7 +226,7 @@
     window.__aimFolderSkins = list;
     folderImages.clear();
     for (const w of WEAPONS) w.skins = stock.get(w.id).slice();
-    for (const skin of list) {
+    for (const skin of [...list, ...nativeVariants]) {
       const w = WEAPONS.find(x => x.id === skin.weapon);
       if (!w || w.skins.some(s => s.id === skin.id)) continue;
       folderImages.set(skin.weapon + "--" + skin.id,skin.hasPreview);
@@ -642,6 +654,7 @@
     page.className = "es-col";
     page.setAttribute("aria-label", "Collection");
     page.addEventListener("click", onPageClick);
+    if (nativeCollection()) void refreshNativeCatalog();
     if (pauseDialog) { pauseDialog.append(page); render(); return; }
     document.body.append(page);
     deactivated = [...document.querySelectorAll(".hall-tabs .hall-tab.is-active")].filter((b) => b !== tabButton);
@@ -649,7 +662,6 @@
     tabButton?.classList.add("is-active");
     if (store && !retry && !checking && !transfer) browse();
     else render();
-    if (nativeCollection()) void refreshLevels();
   }
   function close() {
     if (!page) return;
@@ -662,6 +674,9 @@
       photo.ready.then(()=>{ if (photo.url) URL.revokeObjectURL(photo.url); });
     }
     page.remove(); page = null;
+    nativeLevels = [];
+    nativeVariants = [];
+    setInstalled(window.__aimFolderSkins || []);
     if (pauseDialog) {
       pauseDialog.close(); pauseDialog.remove(); pauseDialog = null;
       pauseButton?.focus(); pauseButton = null; return;

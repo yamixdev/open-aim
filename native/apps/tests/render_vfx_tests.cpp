@@ -4,6 +4,7 @@
 #include "../client/bot_ragdoll.hpp"
 
 #include "av/core/json.hpp"
+#include "av/core/path_text.hpp"
 #include "av/assets/image.hpp"
 #include "av/assets/pack.hpp"
 #include "vfx/system.hpp"
@@ -396,6 +397,17 @@ TEST_CASE("vfx every registered skin descriptor parses for every chroma")
     const auto root = std::filesystem::path(AV_TEST_SOURCE_ROOT);
     const auto registry = av::read_json(root / "data/skins/registry.json");
     for (const auto& skin : registry.at("skins")) {
+        if (skin.value("packOnly", false)) {
+            REQUIRE_FALSE(skin.contains("vfx"));
+            REQUIRE_FALSE(skin.at("variants").empty());
+            for (const auto& variant : skin.at("variants")) {
+                const auto entry = av::vfx::find_skin(registry, variant.at("id").get<std::string>());
+                REQUIRE(entry);
+                CHECK(entry->family == skin.at("family").get<std::string>());
+                CHECK(entry->vfx.empty());
+            }
+            continue;
+        }
         const auto file = root / skin.at("vfx").get<std::string>();
         CAPTURE(skin.at("family").get<std::string>());
         REQUIRE(std::filesystem::is_regular_file(file));
@@ -480,7 +492,8 @@ TEST_CASE("Prelude ADS rings render circular across viewports and chromas")
 {
     using Microsoft::WRL::ComPtr;
     const auto root = std::filesystem::path(AV_TEST_SOURCE_ROOT);
-    const auto textures = root / "assets-local/aim-viewmodel";
+    const auto assets_root = av::env_path("AIMVAL_ASSETS");
+    const auto textures = (assets_root.empty() ? root / "assets-local" : assets_root) / "aim-viewmodel";
     if (!std::filesystem::is_regular_file(textures / "prelude-chaos-vandal-vfx-ads-reticle-orm.png")) {
         MESSAGE("Prelude pixel regression requires the local skin assets");
         return;
