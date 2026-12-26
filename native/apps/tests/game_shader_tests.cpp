@@ -214,3 +214,42 @@ TEST_CASE("DXBC cache compilation is optional for unwritable paths")
     std::error_code ec;
     std::filesystem::remove(blocker, ec);
 }
+
+TEST_CASE("Game shader palettes keep exact rows without disabling explicit mip chains")
+{
+    Scene scene;
+    constexpr char source[] = R"(
+        Texture2D palette : register(t0);
+        SamplerState pointSampler : register(s0);
+        cbuffer Camera : register(b2) { float4 axes[3]; float4 inverseAxes[3]; };
+        float4 main() : SV_Target {
+            return palette.SampleLevel(pointSampler, float2(.5,.5), 1) *
+                float4(axes[0].x, inverseAxes[0].x, 1, 1);
+        })";
+    ComPtr<ID3DBlob> error;
+    REQUIRE(SUCCEEDED(D3DCompile(source, sizeof(source)-1, "palette", nullptr, nullptr, "main", "ps_5_0",
+                                0, 0, scene.code.ReleaseAndGetAddressOf(), &error)));
+    const std::uint32_t red[] = {255,255,255,255}, green = 65280;
+    const D3D11_SUBRESOURCE_DATA pixels[] = {{red,8,0},{&green,4,0}};
+    const D3D11_TEXTURE2D_DESC desc{2,2,2,1,DXGI_FORMAT_R8G8B8A8_UNORM,{1,0},D3D11_USAGE_IMMUTABLE,
+                                    D3D11_BIND_SHADER_RESOURCE,0,0};
+    ComPtr<ID3D11Texture2D> texture;
+    ComPtr<ID3D11ShaderResourceView> view;
+    REQUIRE(SUCCEEDED(scene.device->CreateTexture2D(&desc,pixels,&texture)));
+    REQUIRE(SUCCEEDED(scene.device->CreateShaderResourceView(texture.Get(),nullptr,&view)));
+    auto d = description();
+    d.erase("moves");
+    d["live"] = {{{"slot",2},{"register",0},{"value","viewAxes"}},
+                 {{"slot",2},{"register",3},{"value","viewToWorld"}}};
+    d["textures"] = {{{"slot",0},{"picture","palette.png"},{"nearest",true}}};
+    Layer layer(scene.device.Get());
+    for (bool mips : {false,true}) {
+        if (mips) d["textures"][0]["mips"] = true;
+        auto material=Material::load(scene.device.Get(),d,[&](const std::string&) {
+            return std::span{static_cast<const std::byte*>(scene.code->GetBufferPointer()),scene.code->GetBufferSize()};
+        },[&](const std::string&,bool){return view.Get();},places);
+        auto pixel=scene.draw(*material,layer,-1);
+        CHECK(pixel[mips ? 1 : 0] > 120);
+        CHECK(pixel[mips ? 0 : 1] < 10);
+    }
+}

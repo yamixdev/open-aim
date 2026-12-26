@@ -235,13 +235,14 @@ void bytes_ok(std::span<const std::byte> code)
     if (length != code.size()) throw std::runtime_error("Truncated DXBC shader");
 }
 
-enum class Live { time,view_size,ambient,sun,sun_light,place,place_tint,to_world,world_to_clip,forward,pre_exposure,ortho };
+enum class Live { time,view_size,ambient,sun,sun_light,place,place_tint,to_world,world_to_clip,forward,pre_exposure,ortho,view_axes,view_to_world };
 struct LiveName { const char* name; Live value; unsigned width; };
 constexpr LiveName live_names[] {
     {"time",Live::time,1},{"viewSize",Live::view_size,4},{"ambient",Live::ambient,3},
     {"sun",Live::sun,3},{"sunLight",Live::sun_light,3},{"place",Live::place,1},
     {"placeTint",Live::place_tint,2},{"toWorld",Live::to_world,16},{"worldToClip",Live::world_to_clip,16},
-    {"forward",Live::forward,3},{"preExposure",Live::pre_exposure,1},{"ortho",Live::ortho,1}
+    {"forward",Live::forward,3},{"preExposure",Live::pre_exposure,1},{"ortho",Live::ortho,1},
+    {"viewAxes",Live::view_axes,12},{"viewToWorld",Live::view_to_world,12}
 };
 constexpr std::array<std::string_view,17> events{"equip","reload","inspect","fire","magazine","idle","kill","kills","meter",
     "attack1","attack2","attack3","attack4","attack5","heavy","zoomIn","zoomOut"};
@@ -382,6 +383,22 @@ std::shared_ptr<Material> Material::load(ID3D11Device* device,const json& spec,c
         if (!tex.view) throw std::runtime_error("Shader texture not installed");
         tex.view->GetDesc(&view);
         if (static_cast<unsigned>(view.ViewDimension)!=req->second) throw std::runtime_error("Shader texture layout mismatch");
+        // A palette can share its point sampler with other maps. Restrict just its
+        // view so generated mip levels cannot blend adjacent chroma rows.
+        if (view.ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2D && view.Texture2D.MipLevels > 1 &&
+            item.value("nearest", false) && !item.value("mips", false)) {
+            ComPtr<ID3D11Resource> resource;
+            tex.view->GetResource(&resource);
+            ComPtr<ID3D11Texture2D> texture;
+            require(resource.As(&texture), "Read palette dimensions");
+            D3D11_TEXTURE2D_DESC desc{};
+            texture->GetDesc(&desc);
+            if (std::min(desc.Width, desc.Height) < 32) {
+                view.Texture2D.MipLevels = 1;
+                require(device->CreateShaderResourceView(texture.Get(), &view, tex.view.ReleaseAndGetAddressOf()),
+                        "Create palette base view");
+            }
+        }
         required_textures.erase(req);
         const auto edges=item.value("edges",item.value("clamp",false)?std::string("cc"):std::string("ww"));
         if (edges.size()!=2) throw std::runtime_error("Unknown texture edge mode");
@@ -468,6 +485,15 @@ void Material::bind(ID3D11DeviceContext* ctx,const Frame& frame)
         case Live::place: *out=frame.place;break;
         case Live::place_tint: put(frame.place / std::max(frame.ambient.x,1e-3f) * glm::vec2(frame.ambient.y,frame.ambient.z));break;
         case Live::to_world:put(world);break;
+        case Live::view_axes:
+        case Live::view_to_world: {
+            // Directions use unit vectors, positions use centimeters.
+            glm::mat3 basis = glm::mat3(world) / 100.f;
+            basis[2] = -basis[2];
+            if (item.value == Live::view_axes) basis = glm::transpose(basis);
+            put(glm::mat3x4{glm::vec4{basis[0],0}, glm::vec4{basis[1],0}, glm::vec4{basis[2],0}});
+            break;
+        }
         case Live::world_to_clip:put(frame.projection*100.f*glm::inverse(world));break;
         case Live::forward:put(glm::normalize(-glm::vec3(world[2])));break;
         case Live::pre_exposure:*out=1;break;
