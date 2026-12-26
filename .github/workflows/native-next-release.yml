@@ -1,4 +1,4 @@
-name: Native Windows Release
+name: Native Next Release
 run-name: Native Release x64 / f52eda0f46da2256ec0afeecfac420ebf97a89c9
 on:
   push:
