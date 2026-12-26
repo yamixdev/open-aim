@@ -27,6 +27,9 @@ shares exact original data (including formats/mips that are already compressed).
 
 BC7 is lossy. Only known color, normal and scalar material maps with one RGBA8 level are candidates;
 unknown effects, ambiguous data, dimensions not compatible with BC7, and the legacy Gaia/Damascus physical-flip paths are preserved.
+The cooker also preserves every image bound by a primary manifest's gameShader textures,
+including point-sampled palette tables. Malformed bindings keep the whole viewmodel raw.
+Use a fresh cache directory for previously cooked shader packs. Existing manifests are immutable.
 The original resolution and color-space flag stay unchanged. Current cooking uses explicit sRGB or
 linear UNORM formats, separate alpha filtering, BOX for power-of-two and LINEAR for NPOT mip chains.
 At each level, decompressed BC7 is compared against an uncompressed reference generated with the

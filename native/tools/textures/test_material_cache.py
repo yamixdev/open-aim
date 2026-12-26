@@ -8,8 +8,12 @@ import material_cache as cache
 
 
 class CacheTest(unittest.TestCase):
-    def make_pack(self, path, images, key=7):
-        data = bytearray(bytes(40) + struct.pack('<Q', 0) + struct.pack('<Q', len(images)))
+    def make_pack(self, path, images, key=7, manifest=None):
+        data = bytearray(bytes(40) + struct.pack('<Q', int(manifest is not None)))
+        if manifest is not None:
+            for field in (f'aim-viewmodel/{path.stem}.json'.encode(), json.dumps(manifest).encode()):
+                data += struct.pack('<Q', len(field)) + field
+        data += struct.pack('<Q', len(images))
         for name, srgb, pixels in images:
             name = name.encode()
             data += struct.pack('<Q', len(name)) + name
@@ -77,6 +81,24 @@ class CacheTest(unittest.TestCase):
         self.assertEqual(cache.legacy_color_policy({'naruKami': {}}), 'srgb-only')
         self.assertEqual(cache.legacy_color_policy({'primeKunai': {}}), 'raw')
         self.assertEqual(cache.legacy_color_policy({'skin': {'id': 'other'}}), 'all')
+
+    def test_shader_inputs_bypass_compression_even_with_shared_color_bytes(self):
+        with tempfile.TemporaryDirectory() as work:
+            base = Path(work)
+            source = base/'source'
+            source.mkdir()
+            path = source/'a.pack'
+            calls = []
+            def encode(root, raw, semantic, name):
+                calls.append(name)
+                return None
+            names = ['aim-viewmodel/body-color.png', 'aim-viewmodel/palette-color.png']
+            shader = {'textures': [{'picture': 'palette-color.png', 'nearest': True}]}
+            self.make_pack(path, [(name, 1, bytes(64)) for name in names],
+                           manifest={'skinMaterials': [{'gameShader': shader}]})
+            cache.cook_pack(path, base/'cache', 'viewmodel', 'bc7', encode)
+            self.assertEqual(calls, names[:1])
+            self.assertIsNone(cache.shader_inputs({'gameShader': {'textures': [{}]}}))
 
     def test_complete_mip_geometry(self):
         self.assertEqual(cache.mip_sizes(12, 8), [(12,8), (6,4), (3,2), (1,1)])

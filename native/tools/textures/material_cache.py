@@ -258,9 +258,33 @@ def legacy_color_policy(manifest):
     return 'all'
 
 
-def legacy_pack_policy(path, policy):
+def shader_inputs(manifest):
+    # A name such as "palette-color.png" can still be lookup data. Even a high
+    # aggregate PSNR cannot establish that the shader selects the same values.
+    pending = [manifest]
+    protected = set()
+    while pending:
+        node = pending.pop()
+        if isinstance(node, list):
+            pending.extend(node)
+        elif isinstance(node, dict):
+            pending.extend(node.values())
+            if 'gameShader' not in node:
+                continue
+            shader = node['gameShader']
+            if not isinstance(shader, dict) or not isinstance(shader.get('textures', []), list):
+                return None
+            for binding in shader.get('textures', []):
+                name = binding.get('picture') if isinstance(binding, dict) else None
+                if not isinstance(name, str) or not name:
+                    return None
+                protected.add('aim-viewmodel/' + name)
+    return protected
+
+
+def pack_policy(path, policy):
     if policy != 'viewmodel':
-        return 'all'
+        return 'all', set()
     target = 'aim-viewmodel/' + path.stem + '.json'
     with path.open('rb') as f:
         f.seek(36)
@@ -273,9 +297,13 @@ def legacy_pack_policy(path, policy):
                 need(length <= 16*MIB, 'oversized viewmodel manifest')
                 f.seek(offset)
                 manifest = json.loads(reader.read(length))
-                return legacy_color_policy(manifest) if isinstance(manifest, dict) else 'raw'
+                if isinstance(manifest, dict):
+                    protected = shader_inputs(manifest)
+                    if protected is not None:
+                        return legacy_color_policy(manifest), protected
+                break
     # Unknown pack metadata: retain original images rather than guessing their consumers.
-    return 'raw'
+    return 'raw', set()
 
 
 # Codec-specific image cook supplied by the CLI. Keep raw fallback when validation fails.
@@ -287,12 +315,12 @@ def cook_pack(path, root, policy, mode='dedup', encoder=None, memo=None):
     if manifest_file(root,ident).exists():return verify(path,root,policy,True)
     thin=store(root,'packs','.pack',thin_pack(path,checksum,prefix_end))
     if memo is None:memo={}
-    constraint=legacy_pack_policy(path,policy) if mode=='bc7' else 'raw'
+    constraint,protected=pack_policy(path,policy) if mode=='bc7' else ('raw',set())
     result=[]
     for name,fmt,srgb,levels in images:
         raw=raw_block(path,fmt,srgb,levels)
         semantic=role(name,srgb)
-        if constraint=='raw' or (constraint=='srgb-only' and not srgb): semantic='raw'
+        if name in protected or constraint=='raw' or (constraint=='srgb-only' and not srgb): semantic='raw'
         w,h,_,_=levels[0]
         if mode=='bc7' and encoder and fmt==0 and len(levels)==1 and semantic!='raw' and w%4==0 and h%4==0 and w>=4 and h>=4:
             cache_key=hashlib.sha256(raw).hexdigest()+':'+semantic
