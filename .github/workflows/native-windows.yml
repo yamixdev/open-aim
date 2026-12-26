@@ -1,0 +1,120 @@
+name: Native Windows Release
+run-name: Native Release x64 / f52eda0f46da2256ec0afeecfac420ebf97a89c9
+on:
+  push:
+    branches: ['ci/native-next-release']
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: native
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: f52eda0f46da2256ec0afeecfac420ebf97a89c9
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Check readers and pin published game files
+        env:
+          SOURCE_SHA: f52eda0f46da2256ec0afeecfac420ebf97a89c9
+        run: |
+          if ($env:SOURCE_SHA -notmatch '^[0-9a-f]{40}$' -or (git rev-parse HEAD) -ne $env:SOURCE_SHA) { throw 'Wrong source commit' }
+          "Source commit: $(git rev-parse HEAD)" >> $env:GITHUB_STEP_SUMMARY
+          node --test tools/agents/actorx.test.cjs tools/skins/lib/jade-materials.test.cjs tools/map/map-sidecars.test.cjs
+          if ($LASTEXITCODE) { throw 'Reader tests failed' }
+          $version = (Get-Content ../app/package.json -Raw | ConvertFrom-Json).version
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid app version' }
+          $manifest = "$env:RUNNER_TEMP/openVaim-manifest.json"
+          Invoke-WebRequest "https://github.com/unkwsr/open-aim/releases/download/v$version/openVaim-manifest.json" -OutFile $manifest
+          if ((Get-Content $manifest -Raw | ConvertFrom-Json).version -ne $version) { throw 'Manifest version mismatch' }
+          node ../scripts/ci-content.mjs --manifest $manifest
+          if ($LASTEXITCODE) { throw 'Published content does not match this checkout' }
+          "VERSION=$version" >> $env:GITHUB_ENV
+      - name: Check HLSL entry points
+        run: |
+          $fxc = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\fxc.exe' | Sort-Object FullName | Select-Object -Last 1
+          if (!$fxc) { throw 'Missing Windows SDK shader compiler' }
+          foreach ($src in 'engine/render/agents/agent_shader.inc','apps/client/bladestorm_vfx.cpp') {
+            $blocks = [regex]::Matches((Get-Content $src -Raw), '(?s)R"\((.*?)\)"')
+            if (!$blocks.Count) { throw "No HLSL in $src" }
+            foreach ($block in $blocks) {
+              $hlsl = Join-Path $env:RUNNER_TEMP 'native-check.hlsl'
+              Set-Content $hlsl $block.Groups[1].Value -Encoding utf8NoBOM
+              $entries = if ($src.EndsWith('.inc')) { 'vs','ps','vs_glow','ps_glow','ps_face','ps_ghost','ps_xray','ps_caster','vs_shadow','ps_shadow','ps_shadow_ms' } else { 'vs','ps' }
+              foreach ($entry in $entries) {
+                & $fxc.FullName /nologo /T ($entry.Substring(0,2) + '_5_0') /E $entry /Fo "$env:RUNNER_TEMP\check.cso" $hlsl
+                if ($LASTEXITCODE) { exit $LASTEXITCODE }
+              }
+            }
+          }
+      - uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/aimval-tools/binary-cache
+          key: engine-libraries-static-${{ runner.os }}-${{ hashFiles('native/vcpkg*.json', 'native/ports/**', 'native/tools/bootstrap.ps1') }}
+      - name: Build native Release and run audio tests
+        env:
+          AIMVAL_TOOLS: ${{ runner.temp }}/aimval-tools
+        run: |
+          ./tools/bootstrap.ps1
+          . ./tools/devshell.ps1
+          $icon = "$env:GITHUB_WORKSPACE/app/build/icon.ico"
+          cmake --preset release -DVCPKG_TARGET_TRIPLET=x64-windows-static-md -DAIMVAL_BRAND_NAME=openVaim "-DAIMVAL_BRAND_ICON=$icon" "-DAIMVAL_BRAND_VERSION=$env:VERSION"
+          if ($LASTEXITCODE) { throw 'CMake configure failed' }
+          cmake --build --preset release --target aimval aimval_import aimval_audio_local_skin_tests aimval_shop_stream_tests
+          if ($LASTEXITCODE) { throw 'Release build failed' }
+          ctest --test-dir build/release -R '^aimval_(audio_local_skin|shop_stream)_tests$' --no-tests=error --output-on-failure
+          if ($LASTEXITCODE) { throw 'Native smoke tests failed' }
+      - name: Stage the built engine for the upstream desktop package
+        run: |
+          $client = 'build/release/apps/client'
+          if (Get-ChildItem "$client/*.dll") { throw 'Unexpected dynamic engine dependency' }
+          $staging = Join-Path (Split-Path $env:GITHUB_WORKSPACE) 'native-push/build/release/apps/client'
+          New-Item -ItemType Directory -Force $staging | Out-Null
+          Copy-Item "$client/aimval-engine.exe", "$client/data" $staging -Recurse -Force
+      - name: Package the existing launcher with the native engine
+        working-directory: app
+        run: |
+          npm ci
+          if ($LASTEXITCODE) { throw 'npm ci failed' }
+          npm test
+          if ($LASTEXITCODE) { throw 'App tests failed' }
+          node node_modules/electron/install.js
+          if ($LASTEXITCODE) { throw 'Electron setup failed' }
+          node ../scripts/build-scenarios.mjs
+          if ($LASTEXITCODE) { throw 'Scenario export failed' }
+          node ../scripts/copy-vc-runtime.mjs
+          if ($LASTEXITCODE) { throw 'VC runtime missing' }
+          npm exec -- electron-builder --win dir --x64 --publish never --config.extraMetadata.openVaimReleaseRepository=unkwsr/open-aim
+          if ($LASTEXITCODE) { throw 'Packaging failed' }
+          foreach ($file in 'openVaim.exe','resources/app.asar','resources/native/aimval-engine.exe','resources/native/vcruntime140.dll','resources/native/data') {
+            if (!(Test-Path -LiteralPath "dist/win-unpacked/$file")) { throw "Missing $file" }
+          }
+          if (Test-Path 'dist/win-unpacked/resources/native/assets-local') { throw 'Local packs must stay private' }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: openVaim-native-release-x64
+          path: app/dist/win-unpacked/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-windows-x64
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            native/build/release/apps/client/aimval-engine.exe
+            native/build/release/apps/client/*.dll
+            native/build/release/apps/client/data/
+            native/build/release/apps/import/aimval_import.exe
+            native/build/release/apps/import/*.dll
