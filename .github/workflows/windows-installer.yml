@@ -48,8 +48,29 @@ jobs:
           $manifest = "$env:RUNNER_TEMP/openVaim-manifest.json"
           Invoke-WebRequest "https://github.com/unkwsr/open-aim/releases/download/v$version/openVaim-manifest.json" -OutFile $manifest
           if ((Get-Content $manifest -Raw | ConvertFrom-Json).version -ne $version) { throw 'Manifest version mismatch' }
-          node ../scripts/ci-content.mjs --manifest $manifest
-          if ($LASTEXITCODE) { throw 'Published content does not match this checkout' }
+          # The test package excludes site/aim-viewmodel and uses published content.
+          # The upstream Midnight Jade changes landed after v1.6.2. Only validate
+          # against that release for the known tree, then restore before building.
+          $site = 'app/site/aim-viewmodel'
+          $release = 'a0b52ea14761b05ace34e8ea0975cbb00cec0788'
+          $repo = $env:GITHUB_WORKSPACE
+          if ($version -ne '1.6.2' -or (git -C $repo rev-parse "HEAD:$site") -ne '918eceb0d12b11adf7da19b4c45a5352fe5551e9') {
+            throw 'Unexpected content revision. Review the release baseline.'
+          }
+          git -C $repo fetch --no-tags --depth=1 https://github.com/unkwsr/open-aim.git refs/tags/v1.6.2
+          if ($LASTEXITCODE -or (git -C $repo rev-parse FETCH_HEAD) -ne $release) { throw 'Unexpected release tag' }
+          try {
+            git -C $repo restore --source=$release --staged --worktree -- $site
+            if ($LASTEXITCODE) { throw 'Cannot prepare release content for validation' }
+            node ../scripts/ci-content.mjs --manifest $manifest
+            if ($LASTEXITCODE) { throw 'Content validation failed against the published release' }
+          } finally {
+            git -C $repo restore --source=HEAD --staged --worktree -- $site
+            if ($LASTEXITCODE) { throw 'Source restoration failed' }
+          }
+          git -C $repo diff --exit-code HEAD -- $site
+          if ($LASTEXITCODE) { throw 'Source mismatch after validation' }
+          "Test package uses v$version content. Midnight Jade is not included." >> $env:GITHUB_STEP_SUMMARY
           "VERSION=$version" >> $env:GITHUB_ENV
       - name: Check HLSL entry points
         run: |
