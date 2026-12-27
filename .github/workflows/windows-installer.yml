@@ -1,5 +1,5 @@
 name: Native Next Release
-run-name: Native Release x64 / f52eda0f46da2256ec0afeecfac420ebf97a89c9
+run-name: Native Release x64 / 4172b48bae5ac62c3ec9b4f1207fd00529dd0432
 on:
   workflow_dispatch:
     inputs:
@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: f52eda0f46da2256ec0afeecfac420ebf97a89c9
+          ref: 4172b48bae5ac62c3ec9b4f1207fd00529dd0432
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
@@ -37,7 +37,7 @@ jobs:
           cache-dependency-path: app/package-lock.json
       - name: Check readers and pin published game files
         env:
-          SOURCE_SHA: f52eda0f46da2256ec0afeecfac420ebf97a89c9
+          SOURCE_SHA: 4172b48bae5ac62c3ec9b4f1207fd00529dd0432
         run: |
           if ($env:SOURCE_SHA -notmatch '^[0-9a-f]{40}$' -or (git rev-parse HEAD) -ne $env:SOURCE_SHA) { throw 'Wrong source commit' }
           "Source commit: $(git rev-parse HEAD)" >> $env:GITHUB_STEP_SUMMARY
